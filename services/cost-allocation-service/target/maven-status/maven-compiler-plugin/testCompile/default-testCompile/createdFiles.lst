@@ -1,0 +1,4 @@
+com\cloudoptima\cost\api\CostAllocationControllerIntegrationTest.class
+com\cloudoptima\cost\events\CostKafkaConsumerIntegrationTest.class
+com\cloudoptima\cost\service\SmartTaggingServiceTest.class
+com\cloudoptima\cost\service\CostAllocationEngineServiceTest.class

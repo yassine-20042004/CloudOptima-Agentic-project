@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CloudCostRecordEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cost-allocation-service</a> &gt; <a href="index.source.html" class="el_package">com.cloudoptima.cost.domain</a> &gt; <span class="el_source">CloudCostRecordEntity.java</span></div><h1>CloudCostRecordEntity.java</h1><pre class="source lang-java linenums">package com.cloudoptima.cost.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+/**
+ * Canonical cloud cost record received for allocation and compliance evaluation (Section 8.1).
+ */
+@Entity
+@Table(
+        name = &quot;cloud_cost_records&quot;,
+        indexes = {
+                @Index(name = &quot;idx_cost_records_provider_period&quot;, columnList = &quot;provider, periodStart, periodEnd&quot;),
+                @Index(name = &quot;idx_cost_records_compliance&quot;, columnList = &quot;complianceStatus&quot;)
+        }
+)
+<span class="fc" id="L28">public class CloudCostRecordEntity {</span>
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, unique = true, length = 128)
+    private String idempotencyKey;
+
+    @Column(nullable = false, length = 180)
+    private String externalResourceId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private CloudProviderType provider;
+
+    @Column(nullable = false, length = 80)
+    private String resourceType;
+
+    @Column(nullable = false, length = 64)
+    private String region;
+
+    @Column(length = 120)
+    private String owner;
+
+    @Column(nullable = false)
+    private Instant periodStart;
+
+    @Column(nullable = false)
+    private Instant periodEnd;
+
+    @Column(nullable = false, precision = 19, scale = 4)
+    private BigDecimal amount;
+
+<span class="fc" id="L62">    @Column(nullable = false, length = 8)</span>
+    private String currency = &quot;USD&quot;;
+
+    @Column(nullable = false, length = 80)
+    private String billingCategory;
+
+    @Column(length = 40)
+    private String usageUnit;
+
+    @Column(precision = 19, scale = 4)
+    private BigDecimal usageQuantity;
+
+    @Column(length = 4000)
+    private String rawTagsJson;
+
+    @Column(length = 80)
+    private String resolvedTeam;
+
+    @Column(length = 80)
+    private String resolvedProduct;
+
+    @Column(length = 40)
+    private String resolvedEnvironment;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 24)
+    private TagComplianceStatus complianceStatus;
+
+    @Column(nullable = false, updatable = false)
+    private Instant ingestedAt;
+
+    @PrePersist
+    void onCreate() {
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">        if (ingestedAt == null) {</span>
+<span class="fc" id="L96">            ingestedAt = Instant.now();</span>
+        }
+<span class="fc" id="L98">    }</span>
+
+    public Long getId() {
+<span class="fc" id="L101">        return id;</span>
+    }
+
+    public void setId(Long id) {
+<span class="fc" id="L105">        this.id = id;</span>
+<span class="fc" id="L106">    }</span>
+
+    public String getIdempotencyKey() {
+<span class="nc" id="L109">        return idempotencyKey;</span>
+    }
+
+    public void setIdempotencyKey(String idempotencyKey) {
+<span class="fc" id="L113">        this.idempotencyKey = idempotencyKey;</span>
+<span class="fc" id="L114">    }</span>
+
+    public String getExternalResourceId() {
+<span class="fc" id="L117">        return externalResourceId;</span>
+    }
+
+    public void setExternalResourceId(String externalResourceId) {
+<span class="fc" id="L121">        this.externalResourceId = externalResourceId;</span>
+<span class="fc" id="L122">    }</span>
+
+    public CloudProviderType getProvider() {
+<span class="fc" id="L125">        return provider;</span>
+    }
+
+    public void setProvider(CloudProviderType provider) {
+<span class="fc" id="L129">        this.provider = provider;</span>
+<span class="fc" id="L130">    }</span>
+
+    public String getResourceType() {
+<span class="fc" id="L133">        return resourceType;</span>
+    }
+
+    public void setResourceType(String resourceType) {
+<span class="fc" id="L137">        this.resourceType = resourceType;</span>
+<span class="fc" id="L138">    }</span>
+
+    public String getRegion() {
+<span class="fc" id="L141">        return region;</span>
+    }
+
+    public void setRegion(String region) {
+<span class="fc" id="L145">        this.region = region;</span>
+<span class="fc" id="L146">    }</span>
+
+    public String getOwner() {
+<span class="nc" id="L149">        return owner;</span>
+    }
+
+    public void setOwner(String owner) {
+<span class="fc" id="L153">        this.owner = owner;</span>
+<span class="fc" id="L154">    }</span>
+
+    public Instant getPeriodStart() {
+<span class="fc" id="L157">        return periodStart;</span>
+    }
+
+    public void setPeriodStart(Instant periodStart) {
+<span class="fc" id="L161">        this.periodStart = periodStart;</span>
+<span class="fc" id="L162">    }</span>
+
+    public Instant getPeriodEnd() {
+<span class="fc" id="L165">        return periodEnd;</span>
+    }
+
+    public void setPeriodEnd(Instant periodEnd) {
+<span class="fc" id="L169">        this.periodEnd = periodEnd;</span>
+<span class="fc" id="L170">    }</span>
+
+    public BigDecimal getAmount() {
+<span class="fc" id="L173">        return amount;</span>
+    }
+
+    public void setAmount(BigDecimal amount) {
+<span class="fc" id="L177">        this.amount = amount;</span>
+<span class="fc" id="L178">    }</span>
+
+    public String getCurrency() {
+<span class="fc" id="L181">        return currency;</span>
+    }
+
+    public void setCurrency(String currency) {
+<span class="fc" id="L185">        this.currency = currency;</span>
+<span class="fc" id="L186">    }</span>
+
+    public String getBillingCategory() {
+<span class="nc" id="L189">        return billingCategory;</span>
+    }
+
+    public void setBillingCategory(String billingCategory) {
+<span class="fc" id="L193">        this.billingCategory = billingCategory;</span>
+<span class="fc" id="L194">    }</span>
+
+    public String getUsageUnit() {
+<span class="nc" id="L197">        return usageUnit;</span>
+    }
+
+    public void setUsageUnit(String usageUnit) {
+<span class="fc" id="L201">        this.usageUnit = usageUnit;</span>
+<span class="fc" id="L202">    }</span>
+
+    public BigDecimal getUsageQuantity() {
+<span class="nc" id="L205">        return usageQuantity;</span>
+    }
+
+    public void setUsageQuantity(BigDecimal usageQuantity) {
+<span class="fc" id="L209">        this.usageQuantity = usageQuantity;</span>
+<span class="fc" id="L210">    }</span>
+
+    public String getRawTagsJson() {
+<span class="fc" id="L213">        return rawTagsJson;</span>
+    }
+
+    public void setRawTagsJson(String rawTagsJson) {
+<span class="fc" id="L217">        this.rawTagsJson = rawTagsJson;</span>
+<span class="fc" id="L218">    }</span>
+
+    public String getResolvedTeam() {
+<span class="nc" id="L221">        return resolvedTeam;</span>
+    }
+
+    public void setResolvedTeam(String resolvedTeam) {
+<span class="fc" id="L225">        this.resolvedTeam = resolvedTeam;</span>
+<span class="fc" id="L226">    }</span>
+
+    public String getResolvedProduct() {
+<span class="nc" id="L229">        return resolvedProduct;</span>
+    }
+
+    public void setResolvedProduct(String resolvedProduct) {
+<span class="fc" id="L233">        this.resolvedProduct = resolvedProduct;</span>
+<span class="fc" id="L234">    }</span>
+
+    public String getResolvedEnvironment() {
+<span class="nc" id="L237">        return resolvedEnvironment;</span>
+    }
+
+    public void setResolvedEnvironment(String resolvedEnvironment) {
+<span class="fc" id="L241">        this.resolvedEnvironment = resolvedEnvironment;</span>
+<span class="fc" id="L242">    }</span>
+
+    public TagComplianceStatus getComplianceStatus() {
+<span class="fc" id="L245">        return complianceStatus;</span>
+    }
+
+    public void setComplianceStatus(TagComplianceStatus complianceStatus) {
+<span class="fc" id="L249">        this.complianceStatus = complianceStatus;</span>
+<span class="fc" id="L250">    }</span>
+
+    public Instant getIngestedAt() {
+<span class="nc" id="L253">        return ingestedAt;</span>
+    }
+
+    public void setIngestedAt(Instant ingestedAt) {
+<span class="nc" id="L257">        this.ingestedAt = ingestedAt;</span>
+<span class="nc" id="L258">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

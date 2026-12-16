@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>KafkaAllocationEventPublisher.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cost-allocation-service</a> &gt; <a href="index.source.html" class="el_package">com.cloudoptima.cost.events</a> &gt; <span class="el_source">KafkaAllocationEventPublisher.java</span></div><h1>KafkaAllocationEventPublisher.java</h1><pre class="source lang-java linenums">package com.cloudoptima.cost.events;
+
+import com.cloudoptima.cost.api.ApiDtos.BudgetThresholdAlertEvent;
+import com.cloudoptima.cost.api.ApiDtos.CostAllocationLineResponse;
+import com.cloudoptima.cost.service.JsonHelper;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
+/**
+ * Kafka publisher emitting allocated cost feeds and budget alerts to downstream topics.
+ */
+@Component
+@ConditionalOnProperty(name = &quot;cloudoptima.cost.kafka.enabled&quot;, havingValue = &quot;true&quot;)
+public class KafkaAllocationEventPublisher implements AllocationEventPublisher {
+
+    private final KafkaTemplate&lt;String, String&gt; kafkaTemplate;
+    private final JsonHelper jsonHelper;
+    private final String allocationsTopic;
+    private final String alertsTopic;
+
+    public KafkaAllocationEventPublisher(
+            KafkaTemplate&lt;String, String&gt; kafkaTemplate,
+            JsonHelper jsonHelper,
+            @Value(&quot;${cloudoptima.cost.kafka.allocations-topic:cloudoptima.cost.allocated}&quot;) String allocationsTopic,
+            @Value(&quot;${cloudoptima.cost.kafka.alerts-topic:cloudoptima.cost.alerts}&quot;) String alertsTopic
+<span class="fc" id="L30">    ) {</span>
+<span class="fc" id="L31">        this.kafkaTemplate = kafkaTemplate;</span>
+<span class="fc" id="L32">        this.jsonHelper = jsonHelper;</span>
+<span class="fc" id="L33">        this.allocationsTopic = allocationsTopic;</span>
+<span class="fc" id="L34">        this.alertsTopic = alertsTopic;</span>
+<span class="fc" id="L35">    }</span>
+
+    @Override
+    public void publishAllocations(List&lt;CostAllocationLineResponse&gt; allocations) {
+<span class="fc bfc" id="L39" title="All 2 branches covered.">        for (CostAllocationLineResponse line : allocations) {</span>
+<span class="fc" id="L40">            kafkaTemplate.send(allocationsTopic, line.costCenterCode(), jsonHelper.writeJson(line));</span>
+<span class="fc" id="L41">        }</span>
+<span class="fc" id="L42">    }</span>
+
+    @Override
+    public void publishBudgetAlerts(List&lt;BudgetThresholdAlertEvent&gt; alerts) {
+<span class="fc bfc" id="L46" title="All 2 branches covered.">        for (BudgetThresholdAlertEvent alert : alerts) {</span>
+<span class="fc" id="L47">            kafkaTemplate.send(alertsTopic, alert.costCenterCode(), jsonHelper.writeJson(alert));</span>
+<span class="fc" id="L48">        }</span>
+<span class="fc" id="L49">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

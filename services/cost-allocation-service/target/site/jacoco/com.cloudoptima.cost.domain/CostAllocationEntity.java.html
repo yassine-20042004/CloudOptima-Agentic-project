@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CostAllocationEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cost-allocation-service</a> &gt; <a href="index.source.html" class="el_package">com.cloudoptima.cost.domain</a> &gt; <span class="el_source">CostAllocationEntity.java</span></div><h1>CostAllocationEntity.java</h1><pre class="source lang-java linenums">package com.cloudoptima.cost.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+/**
+ * Imputed cost line item attributing a percentage of a CloudCostRecord to a business unit.
+ */
+@Entity
+@Table(
+        name = &quot;cost_allocations&quot;,
+        indexes = {
+                @Index(name = &quot;idx_allocations_team&quot;, columnList = &quot;team&quot;),
+                @Index(name = &quot;idx_allocations_cost_center&quot;, columnList = &quot;costCenterCode&quot;),
+                @Index(name = &quot;idx_allocations_source&quot;, columnList = &quot;allocationSource&quot;)
+        }
+)
+<span class="fc" id="L32">public class CostAllocationEntity {</span>
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = &quot;cost_record_id&quot;, nullable = false)
+    private CloudCostRecordEntity costRecord;
+
+    @Column(nullable = false, length = 80)
+    private String team;
+
+    @Column(nullable = false, length = 80)
+    private String product;
+
+    @Column(nullable = false, length = 40)
+    private String environment;
+
+    @Column(nullable = false, length = 64)
+    private String costCenterCode;
+
+    @Column(nullable = false, precision = 7, scale = 4)
+    private BigDecimal allocationPercentage;
+
+    @Column(nullable = false, precision = 19, scale = 4)
+    private BigDecimal allocatedAmount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 24)
+    private AllocationSource allocationSource;
+
+    @Column(length = 120)
+    private String ruleName;
+
+    @Column(nullable = false, updatable = false)
+    private Instant allocatedAt;
+
+    @PrePersist
+    void onCreate() {
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">        if (allocatedAt == null) {</span>
+<span class="fc" id="L73">            allocatedAt = Instant.now();</span>
+        }
+<span class="fc" id="L75">    }</span>
+
+    public Long getId() {
+<span class="fc" id="L78">        return id;</span>
+    }
+
+    public void setId(Long id) {
+<span class="fc" id="L82">        this.id = id;</span>
+<span class="fc" id="L83">    }</span>
+
+    public CloudCostRecordEntity getCostRecord() {
+<span class="fc" id="L86">        return costRecord;</span>
+    }
+
+    public void setCostRecord(CloudCostRecordEntity costRecord) {
+<span class="fc" id="L90">        this.costRecord = costRecord;</span>
+<span class="fc" id="L91">    }</span>
+
+    public String getTeam() {
+<span class="fc" id="L94">        return team;</span>
+    }
+
+    public void setTeam(String team) {
+<span class="fc" id="L98">        this.team = team;</span>
+<span class="fc" id="L99">    }</span>
+
+    public String getProduct() {
+<span class="fc" id="L102">        return product;</span>
+    }
+
+    public void setProduct(String product) {
+<span class="fc" id="L106">        this.product = product;</span>
+<span class="fc" id="L107">    }</span>
+
+    public String getEnvironment() {
+<span class="fc" id="L110">        return environment;</span>
+    }
+
+    public void setEnvironment(String environment) {
+<span class="fc" id="L114">        this.environment = environment;</span>
+<span class="fc" id="L115">    }</span>
+
+    public String getCostCenterCode() {
+<span class="fc" id="L118">        return costCenterCode;</span>
+    }
+
+    public void setCostCenterCode(String costCenterCode) {
+<span class="fc" id="L122">        this.costCenterCode = costCenterCode;</span>
+<span class="fc" id="L123">    }</span>
+
+    public BigDecimal getAllocationPercentage() {
+<span class="fc" id="L126">        return allocationPercentage;</span>
+    }
+
+    public void setAllocationPercentage(BigDecimal allocationPercentage) {
+<span class="fc" id="L130">        this.allocationPercentage = allocationPercentage;</span>
+<span class="fc" id="L131">    }</span>
+
+    public BigDecimal getAllocatedAmount() {
+<span class="fc" id="L134">        return allocatedAmount;</span>
+    }
+
+    public void setAllocatedAmount(BigDecimal allocatedAmount) {
+<span class="fc" id="L138">        this.allocatedAmount = allocatedAmount;</span>
+<span class="fc" id="L139">    }</span>
+
+    public AllocationSource getAllocationSource() {
+<span class="fc" id="L142">        return allocationSource;</span>
+    }
+
+    public void setAllocationSource(AllocationSource allocationSource) {
+<span class="fc" id="L146">        this.allocationSource = allocationSource;</span>
+<span class="fc" id="L147">    }</span>
+
+    public String getRuleName() {
+<span class="fc" id="L150">        return ruleName;</span>
+    }
+
+    public void setRuleName(String ruleName) {
+<span class="fc" id="L154">        this.ruleName = ruleName;</span>
+<span class="fc" id="L155">    }</span>
+
+    public Instant getAllocatedAt() {
+<span class="nc" id="L158">        return allocatedAt;</span>
+    }
+
+    public void setAllocatedAt(Instant allocatedAt) {
+<span class="nc" id="L162">        this.allocatedAt = allocatedAt;</span>
+<span class="nc" id="L163">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

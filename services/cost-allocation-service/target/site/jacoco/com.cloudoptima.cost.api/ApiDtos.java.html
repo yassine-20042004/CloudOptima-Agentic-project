@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApiDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cost-allocation-service</a> &gt; <a href="index.source.html" class="el_package">com.cloudoptima.cost.api</a> &gt; <span class="el_source">ApiDtos.java</span></div><h1>ApiDtos.java</h1><pre class="source lang-java linenums">package com.cloudoptima.cost.api;
+
+import com.cloudoptima.cost.domain.AllocationSource;
+import com.cloudoptima.cost.domain.AllocationStrategy;
+import com.cloudoptima.cost.domain.CloudProviderType;
+import com.cloudoptima.cost.domain.GroupByDimension;
+import com.cloudoptima.cost.domain.TagComplianceStatus;
+import com.cloudoptima.cost.domain.TrendGranularity;
+import com.cloudoptima.cost.model.SplitShare;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Request and response DTOs for the Cost Allocation REST API.
+ */
+public final class ApiDtos {
+
+    private ApiDtos() {
+    }
+
+<span class="fc" id="L29">    public record CreateCostCenterRequest(</span>
+            @NotBlank String code,
+            @NotBlank String name,
+            @NotBlank String department,
+            String owner,
+            @NotNull @DecimalMin(&quot;0.00&quot;) BigDecimal monthlyBudget,
+            String currency
+    ) {
+    }
+
+<span class="fc" id="L39">    public record CostCenterResponse(</span>
+            Long id,
+            String code,
+            String name,
+            String department,
+            String owner,
+            BigDecimal monthlyBudget,
+            String currency,
+            Instant createdAt
+    ) {
+    }
+
+<span class="fc" id="L51">    public record CreateAllocationRuleRequest(</span>
+            @NotBlank String name,
+            Integer priority,
+            @NotNull AllocationStrategy strategy,
+            CloudProviderType matchProvider,
+            String matchResourceType,
+            String matchResourcePrefix,
+            String matchTagKey,
+            String matchTagValue,
+            String targetTeam,
+            String targetProduct,
+            String targetEnvironment,
+            String costCenterCode,
+            @Valid List&lt;SplitShare&gt; splitAllocations
+    ) {
+    }
+
+<span class="fc" id="L68">    public record AllocationRuleResponse(</span>
+            Long id,
+            String name,
+            int priority,
+            AllocationStrategy strategy,
+            CloudProviderType matchProvider,
+            String matchResourceType,
+            String matchResourcePrefix,
+            String matchTagKey,
+            String matchTagValue,
+            String targetTeam,
+            String targetProduct,
+            String targetEnvironment,
+            String costCenterCode,
+            List&lt;SplitShare&gt; splitAllocations,
+            boolean active,
+            Instant createdAt
+    ) {
+    }
+
+<span class="fc" id="L88">    public record IngestCostRecordRequest(</span>
+            String idempotencyKey,
+            @NotBlank String externalResourceId,
+            @NotNull CloudProviderType provider,
+            @NotBlank String resourceType,
+            @NotBlank String region,
+            String owner,
+            @NotNull Instant periodStart,
+            @NotNull Instant periodEnd,
+            @NotNull @DecimalMin(&quot;0.00&quot;) BigDecimal amount,
+            String currency,
+            @NotBlank String billingCategory,
+            String usageUnit,
+            BigDecimal usageQuantity,
+            Map&lt;String, String&gt; tags
+    ) {
+    }
+
+<span class="fc" id="L106">    public record BatchIngestRequest(</span>
+            @NotEmpty @Valid List&lt;IngestCostRecordRequest&gt; records
+    ) {
+    }
+
+<span class="fc" id="L111">    public record CostAllocationLineResponse(</span>
+            Long allocationId,
+            Long costRecordId,
+            String externalResourceId,
+            CloudProviderType provider,
+            String resourceType,
+            String region,
+            Instant periodStart,
+            Instant periodEnd,
+            BigDecimal originalAmount,
+            String currency,
+            String team,
+            String product,
+            String environment,
+            String costCenterCode,
+            BigDecimal allocationPercentage,
+            BigDecimal allocatedAmount,
+            AllocationSource allocationSource,
+            String ruleName,
+            TagComplianceStatus complianceStatus
+    ) {
+    }
+
+<span class="fc" id="L134">    public record IngestCostResultResponse(</span>
+            int processedRecords,
+            int newlyCreatedRecords,
+            int skippedDuplicates,
+            int generatedAllocations,
+            List&lt;CostAllocationLineResponse&gt; allocations
+    ) {
+    }
+
+<span class="fc" id="L143">    public record ReallocateResponse(</span>
+            int evaluatedRecords,
+            int generatedAllocations
+    ) {
+    }
+
+<span class="fc" id="L149">    public record CostSummaryBucket(</span>
+            String key,
+            BigDecimal totalAllocatedAmount,
+            BigDecimal percentageOfTotal,
+            long allocationCount,
+            BigDecimal monthlyBudget,
+            BigDecimal budgetUtilizationPercent
+    ) {
+    }
+
+<span class="fc" id="L159">    public record CostSummaryResponse(</span>
+            GroupByDimension groupBy,
+            BigDecimal grandTotal,
+            String currency,
+            List&lt;CostSummaryBucket&gt; breakdown
+    ) {
+    }
+
+<span class="fc" id="L167">    public record NonCompliantResourceItem(</span>
+            Long costRecordId,
+            String externalResourceId,
+            CloudProviderType provider,
+            BigDecimal amount,
+            String currency,
+            TagComplianceStatus complianceStatus,
+            List&lt;String&gt; missingRequiredTags
+    ) {
+    }
+
+<span class="fc" id="L178">    public record TagComplianceResponse(</span>
+            long totalRecords,
+            long compliantRecords,
+            long partiallyTaggedRecords,
+            long untaggedRecords,
+            double complianceRatePercent,
+            BigDecimal totalSpend,
+            BigDecimal compliantSpend,
+            BigDecimal nonCompliantSpend,
+            List&lt;NonCompliantResourceItem&gt; nonCompliantItems
+    ) {
+    }
+
+<span class="fc" id="L191">    public record BudgetThresholdAlertEvent(</span>
+            String costCenterCode,
+            String costCenterName,
+            BigDecimal currentSpend,
+            BigDecimal monthlyBudget,
+            BigDecimal utilizationPercent,
+            BigDecimal thresholdPercent,
+            String currency,
+            Instant triggeredAt
+    ) {
+    }
+
+<span class="fc" id="L203">    public record SpendTrendPoint(</span>
+            String bucket,
+            BigDecimal totalAllocatedAmount,
+            long allocationCount
+    ) {
+    }
+
+<span class="fc" id="L210">    public record SpendTrendResponse(</span>
+            TrendGranularity granularity,
+            BigDecimal grandTotal,
+            String currency,
+            List&lt;SpendTrendPoint&gt; points
+    ) {
+    }
+
+<span class="fc" id="L218">    public record CostReportFeedResponse(</span>
+            Instant generatedAt,
+            int totalLines,
+            BigDecimal totalAllocatedAmount,
+            String currency,
+            TagComplianceResponse complianceSummary,
+            List&lt;CostAllocationLineResponse&gt; allocations
+    ) {
+    }
+
+<span class="fc" id="L228">    public record ApiErrorResponse(</span>
+            Instant timestamp,
+            int status,
+            String error,
+            String message,
+            String path
+    ) {
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

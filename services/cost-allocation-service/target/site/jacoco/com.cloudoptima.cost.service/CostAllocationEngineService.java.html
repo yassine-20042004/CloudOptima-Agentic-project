@@ -1,0 +1,471 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CostAllocationEngineService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cost-allocation-service</a> &gt; <a href="index.source.html" class="el_package">com.cloudoptima.cost.service</a> &gt; <span class="el_source">CostAllocationEngineService.java</span></div><h1>CostAllocationEngineService.java</h1><pre class="source lang-java linenums">package com.cloudoptima.cost.service;
+
+import com.cloudoptima.cost.api.ApiDtos.BudgetThresholdAlertEvent;
+import com.cloudoptima.cost.api.ApiDtos.CostAllocationLineResponse;
+import com.cloudoptima.cost.api.ApiDtos.IngestCostRecordRequest;
+import com.cloudoptima.cost.api.ApiDtos.IngestCostResultResponse;
+import com.cloudoptima.cost.api.ApiDtos.ReallocateResponse;
+import com.cloudoptima.cost.domain.AllocationRuleEntity;
+import com.cloudoptima.cost.domain.AllocationSource;
+import com.cloudoptima.cost.domain.AllocationStrategy;
+import com.cloudoptima.cost.domain.CloudCostRecordEntity;
+import com.cloudoptima.cost.domain.CostAllocationEntity;
+import com.cloudoptima.cost.domain.CostCenterEntity;
+import com.cloudoptima.cost.events.AllocationEventPublisher;
+import com.cloudoptima.cost.model.SplitShare;
+import com.cloudoptima.cost.model.TagResolution;
+import com.cloudoptima.cost.repository.AllocationRuleRepository;
+import com.cloudoptima.cost.repository.CloudCostRecordRepository;
+import com.cloudoptima.cost.repository.CostAllocationRepository;
+import com.cloudoptima.cost.repository.CostCenterRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Core imputation engine attributing cloud costs to teams, products, environments,
+ * and cost centers via smart tagging, priority rules, and shared-cost splitting.
+ */
+@Service
+public class CostAllocationEngineService {
+
+<span class="fc" id="L46">    private static final BigDecimal ONE_HUNDRED = new BigDecimal(&quot;100.0000&quot;);</span>
+    private static final String UNALLOCATED = &quot;unallocated&quot;;
+    private static final String DEFAULT_ENV = &quot;unknown&quot;;
+
+    private final CloudCostRecordRepository costRecordRepository;
+    private final CostAllocationRepository allocationRepository;
+    private final AllocationRuleRepository ruleRepository;
+    private final CostCenterRepository costCenterRepository;
+    private final SmartTaggingService smartTaggingService;
+    private final JsonHelper jsonHelper;
+    private final AllocationEventPublisher eventPublisher;
+    private final BigDecimal budgetAlertThresholdPercent;
+
+    public CostAllocationEngineService(
+            CloudCostRecordRepository costRecordRepository,
+            CostAllocationRepository allocationRepository,
+            AllocationRuleRepository ruleRepository,
+            CostCenterRepository costCenterRepository,
+            SmartTaggingService smartTaggingService,
+            JsonHelper jsonHelper,
+            AllocationEventPublisher eventPublisher,
+            @Value(&quot;${cloudoptima.cost.budget-alert-threshold-percent:80.0}&quot;) BigDecimal budgetAlertThresholdPercent
+<span class="fc" id="L68">    ) {</span>
+<span class="fc" id="L69">        this.costRecordRepository = costRecordRepository;</span>
+<span class="fc" id="L70">        this.allocationRepository = allocationRepository;</span>
+<span class="fc" id="L71">        this.ruleRepository = ruleRepository;</span>
+<span class="fc" id="L72">        this.costCenterRepository = costCenterRepository;</span>
+<span class="fc" id="L73">        this.smartTaggingService = smartTaggingService;</span>
+<span class="fc" id="L74">        this.jsonHelper = jsonHelper;</span>
+<span class="fc" id="L75">        this.eventPublisher = eventPublisher;</span>
+<span class="fc" id="L76">        this.budgetAlertThresholdPercent = budgetAlertThresholdPercent;</span>
+<span class="fc" id="L77">    }</span>
+
+    /**
+     * Ingests a batch of normalized cost records idempotently and produces cost allocations.
+     */
+    @Transactional
+    public IngestCostResultResponse ingestAndAllocate(List&lt;IngestCostRecordRequest&gt; requests) {
+<span class="fc" id="L84">        List&lt;AllocationRuleEntity&gt; activeRules = ruleRepository.findByActiveTrueOrderByPriorityAscIdAsc();</span>
+<span class="fc" id="L85">        List&lt;CostAllocationLineResponse&gt; generatedLines = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L86">        int newlyCreated = 0;</span>
+<span class="fc" id="L87">        int skippedDuplicates = 0;</span>
+
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        for (IngestCostRecordRequest request : requests) {</span>
+<span class="fc" id="L90">            validatePeriod(request);</span>
+<span class="fc" id="L91">            String idempotencyKey = resolveIdempotencyKey(request);</span>
+
+<span class="fc bfc" id="L93" title="All 2 branches covered.">            if (costRecordRepository.findByIdempotencyKey(idempotencyKey).isPresent()) {</span>
+<span class="fc" id="L94">                skippedDuplicates++;</span>
+<span class="fc" id="L95">                continue;</span>
+            }
+
+<span class="fc" id="L98">            TagResolution tagResolution = smartTaggingService.resolveTags(</span>
+<span class="fc" id="L99">                    request.externalResourceId(),</span>
+<span class="fc" id="L100">                    request.tags()</span>
+            );
+
+<span class="fc" id="L103">            CloudCostRecordEntity record = buildRecordEntity(request, idempotencyKey, tagResolution);</span>
+<span class="fc" id="L104">            CloudCostRecordEntity savedRecord = costRecordRepository.saveAndFlush(record);</span>
+<span class="fc" id="L105">            newlyCreated++;</span>
+
+<span class="fc" id="L107">            List&lt;CostAllocationEntity&gt; allocations = computeAllocations(savedRecord, tagResolution, activeRules);</span>
+<span class="fc" id="L108">            List&lt;CostAllocationEntity&gt; savedAllocations = allocationRepository.saveAll(allocations);</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">            for (CostAllocationEntity allocation : savedAllocations) {</span>
+<span class="fc" id="L110">                generatedLines.add(toLineResponse(allocation, savedRecord));</span>
+<span class="fc" id="L111">            }</span>
+<span class="fc" id="L112">        }</span>
+
+<span class="fc" id="L114">        publishReportingFeeds(generatedLines);</span>
+
+<span class="fc" id="L116">        return new IngestCostResultResponse(</span>
+<span class="fc" id="L117">                requests.size(),</span>
+                newlyCreated,
+                skippedDuplicates,
+<span class="fc" id="L120">                generatedLines.size(),</span>
+                generatedLines
+        );
+    }
+
+    /**
+     * Re-evaluates existing cost records using the latest active allocation rules.
+     */
+    @Transactional
+    public ReallocateResponse reallocate(boolean onlyUnallocated) {
+<span class="fc" id="L130">        List&lt;AllocationRuleEntity&gt; activeRules = ruleRepository.findByActiveTrueOrderByPriorityAscIdAsc();</span>
+        List&lt;CloudCostRecordEntity&gt; targetRecords;
+
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">        if (onlyUnallocated) {</span>
+<span class="fc" id="L134">            List&lt;Long&gt; unallocatedIds = allocationRepository.findCostRecordIdsByAllocationSource(</span>
+                    AllocationSource.UNALLOCATED
+            );
+<span class="pc bpc" id="L137" title="1 of 2 branches missed.">            targetRecords = unallocatedIds.isEmpty()</span>
+<span class="nc" id="L138">                    ? List.of()</span>
+<span class="fc" id="L139">                    : costRecordRepository.findAllById(unallocatedIds);</span>
+<span class="fc" id="L140">        } else {</span>
+<span class="nc" id="L141">            targetRecords = costRecordRepository.findAll();</span>
+        }
+
+<span class="fc" id="L144">        List&lt;CostAllocationLineResponse&gt; generatedLines = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">        for (CloudCostRecordEntity record : targetRecords) {</span>
+<span class="fc" id="L146">            Map&lt;String, String&gt; rawTags = jsonHelper.readTagsMap(record.getRawTagsJson());</span>
+<span class="fc" id="L147">            TagResolution tagResolution = smartTaggingService.resolveTags(record.getExternalResourceId(), rawTags);</span>
+<span class="fc" id="L148">            record.setResolvedTeam(tagResolution.team());</span>
+<span class="fc" id="L149">            record.setResolvedProduct(tagResolution.product());</span>
+<span class="fc" id="L150">            record.setResolvedEnvironment(tagResolution.environment());</span>
+<span class="fc" id="L151">            record.setComplianceStatus(tagResolution.complianceStatus());</span>
+<span class="fc" id="L152">            costRecordRepository.save(record);</span>
+
+<span class="fc" id="L154">            allocationRepository.deleteByCostRecordId(record.getId());</span>
+<span class="fc" id="L155">            allocationRepository.flush();</span>
+
+<span class="fc" id="L157">            List&lt;CostAllocationEntity&gt; recomputed = computeAllocations(record, tagResolution, activeRules);</span>
+<span class="fc" id="L158">            List&lt;CostAllocationEntity&gt; saved = allocationRepository.saveAll(recomputed);</span>
+<span class="fc bfc" id="L159" title="All 2 branches covered.">            for (CostAllocationEntity allocation : saved) {</span>
+<span class="fc" id="L160">                generatedLines.add(toLineResponse(allocation, record));</span>
+<span class="fc" id="L161">            }</span>
+<span class="fc" id="L162">        }</span>
+
+<span class="fc" id="L164">        publishReportingFeeds(generatedLines);</span>
+
+<span class="fc" id="L166">        return new ReallocateResponse(targetRecords.size(), generatedLines.size());</span>
+    }
+
+    private void publishReportingFeeds(List&lt;CostAllocationLineResponse&gt; generatedLines) {
+<span class="fc bfc" id="L170" title="All 2 branches covered.">        if (generatedLines.isEmpty()) {</span>
+<span class="fc" id="L171">            return;</span>
+        }
+<span class="fc" id="L173">        eventPublisher.publishAllocations(generatedLines);</span>
+
+<span class="fc" id="L175">        Set&lt;String&gt; touchedCostCenters = new LinkedHashSet&lt;&gt;();</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">        for (CostAllocationLineResponse line : generatedLines) {</span>
+<span class="fc" id="L177">            touchedCostCenters.add(line.costCenterCode());</span>
+<span class="fc" id="L178">        }</span>
+
+<span class="fc" id="L180">        List&lt;BudgetThresholdAlertEvent&gt; alerts = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        for (String code : touchedCostCenters) {</span>
+<span class="fc" id="L182">            CostCenterEntity center = costCenterRepository.findByCodeIgnoreCase(code).orElse(null);</span>
+<span class="pc bpc" id="L183" title="1 of 4 branches missed.">            if (center == null || center.getMonthlyBudget().compareTo(BigDecimal.ZERO) &lt;= 0) {</span>
+<span class="nc" id="L184">                continue;</span>
+            }
+<span class="fc" id="L186">            BigDecimal currentSpend = allocationRepository.sumAllocatedAmountByCostCenterCode(center.getCode());</span>
+<span class="fc" id="L187">            BigDecimal utilization = currentSpend</span>
+<span class="fc" id="L188">                    .multiply(new BigDecimal(&quot;100&quot;))</span>
+<span class="fc" id="L189">                    .divide(center.getMonthlyBudget(), 2, RoundingMode.HALF_UP);</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">            if (utilization.compareTo(budgetAlertThresholdPercent) &gt;= 0) {</span>
+<span class="fc" id="L191">                alerts.add(new BudgetThresholdAlertEvent(</span>
+<span class="fc" id="L192">                        center.getCode(),</span>
+<span class="fc" id="L193">                        center.getName(),</span>
+<span class="fc" id="L194">                        currentSpend.setScale(4, RoundingMode.HALF_UP),</span>
+<span class="fc" id="L195">                        center.getMonthlyBudget(),</span>
+                        utilization,
+                        budgetAlertThresholdPercent,
+<span class="fc" id="L198">                        center.getCurrency(),</span>
+<span class="fc" id="L199">                        Instant.now()</span>
+                ));
+            }
+<span class="fc" id="L202">        }</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        if (!alerts.isEmpty()) {</span>
+<span class="fc" id="L204">            eventPublisher.publishBudgetAlerts(alerts);</span>
+        }
+<span class="fc" id="L206">    }</span>
+
+    private List&lt;CostAllocationEntity&gt; computeAllocations(
+            CloudCostRecordEntity record,
+            TagResolution tagResolution,
+            List&lt;AllocationRuleEntity&gt; activeRules
+    ) {
+<span class="fc" id="L213">        AllocationRuleEntity matchedRule = findFirstMatchingRule(record, tagResolution.normalizedTags(), activeRules);</span>
+
+<span class="fc bfc" id="L215" title="All 4 branches covered.">        if (matchedRule != null &amp;&amp; matchedRule.getStrategy() == AllocationStrategy.SHARED_SPLIT) {</span>
+<span class="fc" id="L216">            return buildSharedSplitAllocations(record, tagResolution, matchedRule);</span>
+        }
+
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        if (matchedRule != null) {</span>
+<span class="fc" id="L220">            String team = firstNonBlank(matchedRule.getTargetTeam(), tagResolution.team(), UNALLOCATED);</span>
+<span class="fc" id="L221">            String product = firstNonBlank(matchedRule.getTargetProduct(), tagResolution.product(), UNALLOCATED);</span>
+<span class="fc" id="L222">            String env = firstNonBlank(matchedRule.getTargetEnvironment(), tagResolution.environment(), DEFAULT_ENV);</span>
+<span class="fc" id="L223">            String costCenter = firstNonBlank(</span>
+<span class="fc" id="L224">                    matchedRule.getCostCenterCode(),</span>
+<span class="fc" id="L225">                    tagResolution.costCenterCode(),</span>
+<span class="fc" id="L226">                    deriveCostCenterCode(team)</span>
+            );
+<span class="fc" id="L228">            return List.of(createAllocationEntity(</span>
+                    record,
+                    team,
+                    product,
+                    env,
+                    costCenter,
+                    ONE_HUNDRED,
+<span class="fc" id="L235">                    record.getAmount().setScale(4, RoundingMode.HALF_UP),</span>
+                    AllocationSource.RULE_INFERRED,
+<span class="fc" id="L237">                    matchedRule.getName()</span>
+            ));
+        }
+
+<span class="fc bfc" id="L241" title="All 2 branches covered.">        if (tagResolution.team() != null) {</span>
+<span class="fc" id="L242">            String product = firstNonBlank(tagResolution.product(), UNALLOCATED);</span>
+<span class="fc" id="L243">            String env = firstNonBlank(tagResolution.environment(), DEFAULT_ENV);</span>
+<span class="fc" id="L244">            String costCenter = firstNonBlank(tagResolution.costCenterCode(), deriveCostCenterCode(tagResolution.team()));</span>
+<span class="pc bpc" id="L245" title="1 of 2 branches missed.">            AllocationSource source = tagResolution.inferredFromNaming()</span>
+<span class="nc" id="L246">                    ? AllocationSource.RULE_INFERRED</span>
+<span class="fc" id="L247">                    : AllocationSource.DIRECT_TAG;</span>
+
+<span class="fc" id="L249">            return List.of(createAllocationEntity(</span>
+                    record,
+<span class="fc" id="L251">                    tagResolution.team(),</span>
+                    product,
+                    env,
+                    costCenter,
+                    ONE_HUNDRED,
+<span class="fc" id="L256">                    record.getAmount().setScale(4, RoundingMode.HALF_UP),</span>
+                    source,
+                    null
+            ));
+        }
+
+<span class="fc" id="L262">        return List.of(createAllocationEntity(</span>
+                record,
+                UNALLOCATED,
+<span class="fc" id="L265">                firstNonBlank(tagResolution.product(), UNALLOCATED),</span>
+<span class="fc" id="L266">                firstNonBlank(tagResolution.environment(), DEFAULT_ENV),</span>
+<span class="fc" id="L267">                UNALLOCATED.toUpperCase(Locale.ROOT),</span>
+                ONE_HUNDRED,
+<span class="fc" id="L269">                record.getAmount().setScale(4, RoundingMode.HALF_UP),</span>
+                AllocationSource.UNALLOCATED,
+                null
+        ));
+    }
+
+    private List&lt;CostAllocationEntity&gt; buildSharedSplitAllocations(
+            CloudCostRecordEntity record,
+            TagResolution tagResolution,
+            AllocationRuleEntity rule
+    ) {
+<span class="fc" id="L280">        List&lt;SplitShare&gt; shares = jsonHelper.readSplitShares(rule.getSplitAllocationsJson());</span>
+<span class="fc" id="L281">        BigDecimal totalAmount = record.getAmount().setScale(4, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L282">        BigDecimal remaining = totalAmount;</span>
+<span class="fc" id="L283">        List&lt;CostAllocationEntity&gt; result = new ArrayList&lt;&gt;(shares.size());</span>
+
+<span class="fc bfc" id="L285" title="All 2 branches covered.">        for (int i = 0; i &lt; shares.size(); i++) {</span>
+<span class="fc" id="L286">            SplitShare share = shares.get(i);</span>
+            BigDecimal allocated;
+<span class="fc bfc" id="L288" title="All 2 branches covered.">            if (i == shares.size() - 1) {</span>
+<span class="fc" id="L289">                allocated = remaining;</span>
+            } else {
+<span class="fc" id="L291">                allocated = totalAmount.multiply(share.percentage())</span>
+<span class="fc" id="L292">                        .divide(new BigDecimal(&quot;100&quot;), 4, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L293">                remaining = remaining.subtract(allocated);</span>
+            }
+
+<span class="fc" id="L296">            result.add(createAllocationEntity(</span>
+                    record,
+<span class="fc" id="L298">                    share.team().trim().toLowerCase(Locale.ROOT),</span>
+<span class="fc" id="L299">                    firstNonBlank(share.product(), tagResolution.product(), &quot;shared-infra&quot;),</span>
+<span class="fc" id="L300">                    firstNonBlank(share.environment(), tagResolution.environment(), DEFAULT_ENV),</span>
+<span class="fc" id="L301">                    share.costCenterCode().trim().toUpperCase(Locale.ROOT),</span>
+<span class="fc" id="L302">                    share.percentage().setScale(4, RoundingMode.HALF_UP),</span>
+                    allocated,
+                    AllocationSource.SHARED_SPLIT,
+<span class="fc" id="L305">                    rule.getName()</span>
+            ));
+        }
+<span class="fc" id="L308">        return result;</span>
+    }
+
+    private AllocationRuleEntity findFirstMatchingRule(
+            CloudCostRecordEntity record,
+            Map&lt;String, String&gt; normalizedTags,
+            List&lt;AllocationRuleEntity&gt; rules
+    ) {
+<span class="fc bfc" id="L316" title="All 2 branches covered.">        for (AllocationRuleEntity rule : rules) {</span>
+<span class="fc bfc" id="L317" title="All 2 branches covered.">            if (matchesRule(record, normalizedTags, rule)) {</span>
+<span class="fc" id="L318">                return rule;</span>
+            }
+<span class="fc" id="L320">        }</span>
+<span class="fc" id="L321">        return null;</span>
+    }
+
+    private boolean matchesRule(
+            CloudCostRecordEntity record,
+            Map&lt;String, String&gt; normalizedTags,
+            AllocationRuleEntity rule
+    ) {
+<span class="fc bfc" id="L329" title="All 4 branches covered.">        if (rule.getMatchProvider() != null &amp;&amp; rule.getMatchProvider() != record.getProvider()) {</span>
+<span class="fc" id="L330">            return false;</span>
+        }
+<span class="fc bfc" id="L332" title="All 2 branches covered.">        if (rule.getMatchResourceType() != null</span>
+<span class="fc bfc" id="L333" title="All 2 branches covered.">                &amp;&amp; !rule.getMatchResourceType().equalsIgnoreCase(record.getResourceType())) {</span>
+<span class="fc" id="L334">            return false;</span>
+        }
+<span class="pc bpc" id="L336" title="1 of 2 branches missed.">        if (rule.getMatchResourcePrefix() != null</span>
+<span class="fc" id="L337">                &amp;&amp; !record.getExternalResourceId().toLowerCase(Locale.ROOT)</span>
+<span class="pc bpc" id="L338" title="1 of 2 branches missed.">                .startsWith(rule.getMatchResourcePrefix().toLowerCase(Locale.ROOT))) {</span>
+<span class="nc" id="L339">            return false;</span>
+        }
+<span class="pc bpc" id="L341" title="1 of 2 branches missed.">        if (rule.getMatchTagKey() != null) {</span>
+<span class="nc" id="L342">            String tagVal = normalizedTags.get(rule.getMatchTagKey().toLowerCase(Locale.ROOT));</span>
+<span class="nc bnc" id="L343" title="All 2 branches missed.">            if (tagVal == null) {</span>
+<span class="nc" id="L344">                return false;</span>
+            }
+<span class="nc bnc" id="L346" title="All 4 branches missed.">            if (rule.getMatchTagValue() != null &amp;&amp; !rule.getMatchTagValue().equalsIgnoreCase(tagVal)) {</span>
+<span class="nc" id="L347">                return false;</span>
+            }
+        }
+<span class="fc" id="L350">        return true;</span>
+    }
+
+    private CloudCostRecordEntity buildRecordEntity(
+            IngestCostRecordRequest request,
+            String idempotencyKey,
+            TagResolution tagResolution
+    ) {
+<span class="fc" id="L358">        CloudCostRecordEntity entity = new CloudCostRecordEntity();</span>
+<span class="fc" id="L359">        entity.setIdempotencyKey(idempotencyKey);</span>
+<span class="fc" id="L360">        entity.setExternalResourceId(request.externalResourceId().trim());</span>
+<span class="fc" id="L361">        entity.setProvider(request.provider());</span>
+<span class="fc" id="L362">        entity.setResourceType(request.resourceType().trim());</span>
+<span class="fc" id="L363">        entity.setRegion(request.region().trim());</span>
+<span class="fc bfc" id="L364" title="All 2 branches covered.">        entity.setOwner(request.owner() != null ? request.owner().trim() : null);</span>
+<span class="fc" id="L365">        entity.setPeriodStart(request.periodStart());</span>
+<span class="fc" id="L366">        entity.setPeriodEnd(request.periodEnd());</span>
+<span class="fc" id="L367">        entity.setAmount(request.amount().setScale(4, RoundingMode.HALF_UP));</span>
+<span class="pc bpc" id="L368" title="2 of 4 branches missed.">        entity.setCurrency(request.currency() != null &amp;&amp; !request.currency().isBlank()</span>
+<span class="fc" id="L369">                ? request.currency().trim().toUpperCase(Locale.ROOT)</span>
+<span class="nc" id="L370">                : &quot;USD&quot;);</span>
+<span class="fc" id="L371">        entity.setBillingCategory(request.billingCategory().trim());</span>
+<span class="fc" id="L372">        entity.setUsageUnit(request.usageUnit());</span>
+<span class="fc" id="L373">        entity.setUsageQuantity(request.usageQuantity());</span>
+<span class="fc" id="L374">        entity.setRawTagsJson(jsonHelper.writeJson(tagResolution.normalizedTags()));</span>
+<span class="fc" id="L375">        entity.setResolvedTeam(tagResolution.team());</span>
+<span class="fc" id="L376">        entity.setResolvedProduct(tagResolution.product());</span>
+<span class="fc" id="L377">        entity.setResolvedEnvironment(tagResolution.environment());</span>
+<span class="fc" id="L378">        entity.setComplianceStatus(tagResolution.complianceStatus());</span>
+<span class="fc" id="L379">        return entity;</span>
+    }
+
+    private CostAllocationEntity createAllocationEntity(
+            CloudCostRecordEntity record,
+            String team,
+            String product,
+            String environment,
+            String costCenterCode,
+            BigDecimal percentage,
+            BigDecimal allocatedAmount,
+            AllocationSource source,
+            String ruleName
+    ) {
+<span class="fc" id="L393">        CostAllocationEntity allocation = new CostAllocationEntity();</span>
+<span class="fc" id="L394">        allocation.setCostRecord(record);</span>
+<span class="fc" id="L395">        allocation.setTeam(team);</span>
+<span class="fc" id="L396">        allocation.setProduct(product);</span>
+<span class="fc" id="L397">        allocation.setEnvironment(environment);</span>
+<span class="fc" id="L398">        allocation.setCostCenterCode(costCenterCode);</span>
+<span class="fc" id="L399">        allocation.setAllocationPercentage(percentage);</span>
+<span class="fc" id="L400">        allocation.setAllocatedAmount(allocatedAmount);</span>
+<span class="fc" id="L401">        allocation.setAllocationSource(source);</span>
+<span class="fc" id="L402">        allocation.setRuleName(ruleName);</span>
+<span class="fc" id="L403">        return allocation;</span>
+    }
+
+    public CostAllocationLineResponse toLineResponse(CostAllocationEntity allocation, CloudCostRecordEntity record) {
+<span class="fc" id="L407">        return new CostAllocationLineResponse(</span>
+<span class="fc" id="L408">                allocation.getId(),</span>
+<span class="fc" id="L409">                record.getId(),</span>
+<span class="fc" id="L410">                record.getExternalResourceId(),</span>
+<span class="fc" id="L411">                record.getProvider(),</span>
+<span class="fc" id="L412">                record.getResourceType(),</span>
+<span class="fc" id="L413">                record.getRegion(),</span>
+<span class="fc" id="L414">                record.getPeriodStart(),</span>
+<span class="fc" id="L415">                record.getPeriodEnd(),</span>
+<span class="fc" id="L416">                record.getAmount(),</span>
+<span class="fc" id="L417">                record.getCurrency(),</span>
+<span class="fc" id="L418">                allocation.getTeam(),</span>
+<span class="fc" id="L419">                allocation.getProduct(),</span>
+<span class="fc" id="L420">                allocation.getEnvironment(),</span>
+<span class="fc" id="L421">                allocation.getCostCenterCode(),</span>
+<span class="fc" id="L422">                allocation.getAllocationPercentage(),</span>
+<span class="fc" id="L423">                allocation.getAllocatedAmount(),</span>
+<span class="fc" id="L424">                allocation.getAllocationSource(),</span>
+<span class="fc" id="L425">                allocation.getRuleName(),</span>
+<span class="fc" id="L426">                record.getComplianceStatus()</span>
+        );
+    }
+
+    private void validatePeriod(IngestCostRecordRequest request) {
+<span class="fc bfc" id="L431" title="All 2 branches covered.">        if (request.periodEnd().isBefore(request.periodStart())) {</span>
+<span class="fc" id="L432">            throw new IllegalArgumentException(</span>
+<span class="fc" id="L433">                    &quot;periodEnd must not be before periodStart for resource: &quot; + request.externalResourceId()</span>
+            );
+        }
+<span class="fc" id="L436">    }</span>
+
+    private String resolveIdempotencyKey(IngestCostRecordRequest request) {
+<span class="pc bpc" id="L439" title="2 of 4 branches missed.">        if (request.idempotencyKey() != null &amp;&amp; !request.idempotencyKey().isBlank()) {</span>
+<span class="fc" id="L440">            return request.idempotencyKey().trim();</span>
+        }
+<span class="nc" id="L442">        String raw = String.join(&quot;|&quot;,</span>
+<span class="nc" id="L443">                request.provider().name(),</span>
+<span class="nc" id="L444">                request.externalResourceId().trim(),</span>
+<span class="nc" id="L445">                request.periodStart().toString(),</span>
+<span class="nc" id="L446">                request.periodEnd().toString(),</span>
+<span class="nc" id="L447">                request.billingCategory().trim()</span>
+        );
+        try {
+<span class="nc" id="L450">            MessageDigest digest = MessageDigest.getInstance(&quot;SHA-256&quot;);</span>
+<span class="nc" id="L451">            byte[] hash = digest.digest(raw.getBytes(StandardCharsets.UTF_8));</span>
+<span class="nc" id="L452">            return HexFormat.of().formatHex(hash);</span>
+<span class="nc" id="L453">        } catch (NoSuchAlgorithmException ex) {</span>
+<span class="nc" id="L454">            throw new IllegalStateException(&quot;SHA-256 unavailable&quot;, ex);</span>
+        }
+    }
+
+    private static String deriveCostCenterCode(String team) {
+<span class="fc" id="L459">        return &quot;CC-&quot; + team.trim().toUpperCase(Locale.ROOT);</span>
+    }
+
+    private static String firstNonBlank(String... candidates) {
+<span class="pc bpc" id="L463" title="1 of 2 branches missed.">        for (String candidate : candidates) {</span>
+<span class="pc bpc" id="L464" title="1 of 4 branches missed.">            if (candidate != null &amp;&amp; !candidate.isBlank()) {</span>
+<span class="fc" id="L465">                return candidate;</span>
+            }
+        }
+<span class="nc" id="L468">        return null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

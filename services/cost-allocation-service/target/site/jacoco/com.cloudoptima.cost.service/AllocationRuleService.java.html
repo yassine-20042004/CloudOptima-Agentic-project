@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AllocationRuleService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cost-allocation-service</a> &gt; <a href="index.source.html" class="el_package">com.cloudoptima.cost.service</a> &gt; <span class="el_source">AllocationRuleService.java</span></div><h1>AllocationRuleService.java</h1><pre class="source lang-java linenums">package com.cloudoptima.cost.service;
+
+import com.cloudoptima.cost.api.ApiDtos.AllocationRuleResponse;
+import com.cloudoptima.cost.api.ApiDtos.CreateAllocationRuleRequest;
+import com.cloudoptima.cost.domain.AllocationRuleEntity;
+import com.cloudoptima.cost.domain.AllocationStrategy;
+import com.cloudoptima.cost.model.SplitShare;
+import com.cloudoptima.cost.repository.AllocationRuleRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Manages configurable tagging and cost imputation rules.
+ */
+@Service
+public class AllocationRuleService {
+
+<span class="fc" id="L22">    private static final BigDecimal ONE_HUNDRED = new BigDecimal(&quot;100.00&quot;);</span>
+
+    private final AllocationRuleRepository ruleRepository;
+    private final JsonHelper jsonHelper;
+
+<span class="fc" id="L27">    public AllocationRuleService(AllocationRuleRepository ruleRepository, JsonHelper jsonHelper) {</span>
+<span class="fc" id="L28">        this.ruleRepository = ruleRepository;</span>
+<span class="fc" id="L29">        this.jsonHelper = jsonHelper;</span>
+<span class="fc" id="L30">    }</span>
+
+    @Transactional
+    public AllocationRuleResponse create(CreateAllocationRuleRequest request) {
+<span class="fc" id="L34">        String trimmedName = request.name().trim();</span>
+<span class="pc bpc" id="L35" title="1 of 2 branches missed.">        if (ruleRepository.existsByNameIgnoreCase(trimmedName)) {</span>
+<span class="nc" id="L36">            throw new DuplicateResourceException(&quot;Allocation rule already exists with name: &quot; + trimmedName);</span>
+        }
+
+<span class="fc" id="L39">        validateRulePayload(request);</span>
+
+<span class="fc" id="L41">        AllocationRuleEntity entity = new AllocationRuleEntity();</span>
+<span class="fc" id="L42">        entity.setName(trimmedName);</span>
+<span class="pc bpc" id="L43" title="1 of 2 branches missed.">        entity.setPriority(request.priority() != null ? request.priority() : 100);</span>
+<span class="fc" id="L44">        entity.setStrategy(request.strategy());</span>
+<span class="fc" id="L45">        entity.setMatchProvider(request.matchProvider());</span>
+<span class="fc" id="L46">        entity.setMatchResourceType(trimOrNull(request.matchResourceType()));</span>
+<span class="fc" id="L47">        entity.setMatchResourcePrefix(trimOrNull(request.matchResourcePrefix()));</span>
+<span class="fc" id="L48">        entity.setMatchTagKey(lowerOrNull(request.matchTagKey()));</span>
+<span class="fc" id="L49">        entity.setMatchTagValue(lowerOrNull(request.matchTagValue()));</span>
+<span class="fc" id="L50">        entity.setTargetTeam(lowerOrNull(request.targetTeam()));</span>
+<span class="fc" id="L51">        entity.setTargetProduct(lowerOrNull(request.targetProduct()));</span>
+<span class="fc" id="L52">        entity.setTargetEnvironment(lowerOrNull(request.targetEnvironment()));</span>
+<span class="fc" id="L53">        entity.setCostCenterCode(upperOrNull(request.costCenterCode()));</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        entity.setSplitAllocationsJson(request.splitAllocations() != null</span>
+<span class="fc" id="L55">                ? jsonHelper.writeJson(request.splitAllocations())</span>
+<span class="fc" id="L56">                : null);</span>
+<span class="fc" id="L57">        entity.setActive(true);</span>
+
+<span class="fc" id="L59">        return toResponse(ruleRepository.save(entity));</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;AllocationRuleResponse&gt; listAll() {
+<span class="nc" id="L64">        return ruleRepository.findAllByOrderByPriorityAscIdAsc().stream()</span>
+<span class="nc" id="L65">                .map(this::toResponse)</span>
+<span class="nc" id="L66">                .toList();</span>
+    }
+
+    @Transactional
+    public AllocationRuleResponse setActive(Long ruleId, boolean active) {
+<span class="fc" id="L71">        AllocationRuleEntity entity = ruleRepository.findById(ruleId)</span>
+<span class="pc" id="L72">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Allocation rule not found: &quot; + ruleId));</span>
+<span class="fc" id="L73">        entity.setActive(active);</span>
+<span class="fc" id="L74">        return toResponse(ruleRepository.save(entity));</span>
+    }
+
+    private void validateRulePayload(CreateAllocationRuleRequest request) {
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        if (request.strategy() == AllocationStrategy.SHARED_SPLIT) {</span>
+<span class="fc" id="L79">            List&lt;SplitShare&gt; shares = request.splitAllocations();</span>
+<span class="pc bpc" id="L80" title="2 of 4 branches missed.">            if (shares == null || shares.isEmpty()) {</span>
+<span class="nc" id="L81">                throw new IllegalArgumentException(&quot;SHARED_SPLIT rule requires non-empty splitAllocations&quot;);</span>
+            }
+<span class="fc" id="L83">            BigDecimal sum = shares.stream()</span>
+<span class="fc" id="L84">                    .map(SplitShare::percentage)</span>
+<span class="fc" id="L85">                    .reduce(BigDecimal.ZERO, BigDecimal::add);</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">            if (sum.compareTo(ONE_HUNDRED) != 0) {</span>
+<span class="fc" id="L87">                throw new IllegalArgumentException(</span>
+                        &quot;SHARED_SPLIT percentages must sum to 100.00, got: &quot; + sum
+                );
+            }
+<span class="fc" id="L91">        } else {</span>
+<span class="pc bpc" id="L92" title="3 of 4 branches missed.">            if (isBlank(request.targetTeam()) &amp;&amp; isBlank(request.costCenterCode())) {</span>
+<span class="nc" id="L93">                throw new IllegalArgumentException(</span>
+<span class="nc" id="L94">                        request.strategy() + &quot; rule requires targetTeam or costCenterCode&quot;</span>
+                );
+            }
+        }
+
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">        if (request.strategy() == AllocationStrategy.TAG_MATCH</span>
+<span class="nc bnc" id="L100" title="All 4 branches missed.">                &amp;&amp; (isBlank(request.matchTagKey()) || isBlank(request.matchTagValue()))) {</span>
+<span class="nc" id="L101">            throw new IllegalArgumentException(&quot;TAG_MATCH rule requires matchTagKey and matchTagValue&quot;);</span>
+        }
+<span class="fc" id="L103">    }</span>
+
+    private AllocationRuleResponse toResponse(AllocationRuleEntity entity) {
+<span class="fc" id="L106">        return new AllocationRuleResponse(</span>
+<span class="fc" id="L107">                entity.getId(),</span>
+<span class="fc" id="L108">                entity.getName(),</span>
+<span class="fc" id="L109">                entity.getPriority(),</span>
+<span class="fc" id="L110">                entity.getStrategy(),</span>
+<span class="fc" id="L111">                entity.getMatchProvider(),</span>
+<span class="fc" id="L112">                entity.getMatchResourceType(),</span>
+<span class="fc" id="L113">                entity.getMatchResourcePrefix(),</span>
+<span class="fc" id="L114">                entity.getMatchTagKey(),</span>
+<span class="fc" id="L115">                entity.getMatchTagValue(),</span>
+<span class="fc" id="L116">                entity.getTargetTeam(),</span>
+<span class="fc" id="L117">                entity.getTargetProduct(),</span>
+<span class="fc" id="L118">                entity.getTargetEnvironment(),</span>
+<span class="fc" id="L119">                entity.getCostCenterCode(),</span>
+<span class="fc" id="L120">                jsonHelper.readSplitShares(entity.getSplitAllocationsJson()),</span>
+<span class="fc" id="L121">                entity.isActive(),</span>
+<span class="fc" id="L122">                entity.getCreatedAt()</span>
+        );
+    }
+
+    private static boolean isBlank(String s) {
+<span class="pc bpc" id="L127" title="1 of 4 branches missed.">        return s == null || s.isBlank();</span>
+    }
+
+    private static String trimOrNull(String s) {
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        return isBlank(s) ? null : s.trim();</span>
+    }
+
+    private static String lowerOrNull(String s) {
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        return isBlank(s) ? null : s.trim().toLowerCase(Locale.ROOT);</span>
+    }
+
+    private static String upperOrNull(String s) {
+<span class="fc bfc" id="L139" title="All 2 branches covered.">        return isBlank(s) ? null : s.trim().toUpperCase(Locale.ROOT);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

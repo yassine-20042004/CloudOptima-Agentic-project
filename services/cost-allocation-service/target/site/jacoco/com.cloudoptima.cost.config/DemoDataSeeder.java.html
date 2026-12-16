@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DemoDataSeeder.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cost-allocation-service</a> &gt; <a href="index.source.html" class="el_package">com.cloudoptima.cost.config</a> &gt; <span class="el_source">DemoDataSeeder.java</span></div><h1>DemoDataSeeder.java</h1><pre class="source lang-java linenums">package com.cloudoptima.cost.config;
+
+import com.cloudoptima.cost.api.ApiDtos.CreateAllocationRuleRequest;
+import com.cloudoptima.cost.api.ApiDtos.CreateCostCenterRequest;
+import com.cloudoptima.cost.api.ApiDtos.IngestCostRecordRequest;
+import com.cloudoptima.cost.domain.AllocationStrategy;
+import com.cloudoptima.cost.domain.CloudProviderType;
+import com.cloudoptima.cost.model.SplitShare;
+import com.cloudoptima.cost.service.AllocationRuleService;
+import com.cloudoptima.cost.service.CostAllocationEngineService;
+import com.cloudoptima.cost.service.CostCenterService;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Optional demo data seeder activated with the 'demo' Spring profile for live Swagger/Gateway testing.
+ */
+@Component
+@Profile(&quot;demo&quot;)
+public class DemoDataSeeder implements CommandLineRunner {
+
+    private final CostCenterService costCenterService;
+    private final AllocationRuleService ruleService;
+    private final CostAllocationEngineService engineService;
+
+    public DemoDataSeeder(
+            CostCenterService costCenterService,
+            AllocationRuleService ruleService,
+            CostAllocationEngineService engineService
+<span class="nc" id="L37">    ) {</span>
+<span class="nc" id="L38">        this.costCenterService = costCenterService;</span>
+<span class="nc" id="L39">        this.ruleService = ruleService;</span>
+<span class="nc" id="L40">        this.engineService = engineService;</span>
+<span class="nc" id="L41">    }</span>
+
+    @Override
+    public void run(String... args) {
+<span class="nc bnc" id="L45" title="All 2 branches missed.">        if (!costCenterService.listAll().isEmpty()) {</span>
+<span class="nc" id="L46">            return;</span>
+        }
+
+<span class="nc" id="L49">        costCenterService.create(new CreateCostCenterRequest(</span>
+                &quot;CC-PAYMENTS&quot;, &quot;Payments Engineering&quot;, &quot;FinTech&quot;, &quot;Alice&quot;, new BigDecimal(&quot;5000.00&quot;), &quot;USD&quot;
+        ));
+<span class="nc" id="L52">        costCenterService.create(new CreateCostCenterRequest(</span>
+                &quot;CC-DATA&quot;, &quot;Data &amp; ML Platform&quot;, &quot;AI/Data&quot;, &quot;Salahedinne&quot;, new BigDecimal(&quot;8000.00&quot;), &quot;USD&quot;
+        ));
+<span class="nc" id="L55">        costCenterService.create(new CreateCostCenterRequest(</span>
+                &quot;CC-PLATFORM&quot;, &quot;Core Cloud Platform&quot;, &quot;Infrastructure&quot;, &quot;Anas&quot;, new BigDecimal(&quot;3500.00&quot;), &quot;USD&quot;
+        ));
+
+<span class="nc" id="L59">        ruleService.create(new CreateAllocationRuleRequest(</span>
+                &quot;shared-eks-split&quot;,
+<span class="nc" id="L61">                10,</span>
+                AllocationStrategy.SHARED_SPLIT,
+                CloudProviderType.AWS,
+                &quot;EKS_CLUSTER&quot;,
+                &quot;eks-shared-&quot;,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+<span class="nc" id="L72">                List.of(</span>
+                        new SplitShare(&quot;payments&quot;, &quot;checkout&quot;, &quot;prod&quot;, &quot;CC-PAYMENTS&quot;, new BigDecimal(&quot;60.00&quot;)),
+                        new SplitShare(&quot;data&quot;, &quot;ml-pipeline&quot;, &quot;prod&quot;, &quot;CC-DATA&quot;, new BigDecimal(&quot;40.00&quot;))
+                )
+        ));
+
+<span class="nc" id="L78">        Instant now = Instant.now().truncatedTo(ChronoUnit.HOURS);</span>
+<span class="nc" id="L79">        Instant start = now.minus(24, ChronoUnit.HOURS);</span>
+
+<span class="nc" id="L81">        engineService.ingestAndAllocate(List.of(</span>
+                new IngestCostRecordRequest(
+                        null, &quot;i-0a1b2c3d-payments&quot;, CloudProviderType.AWS, &quot;EC2_INSTANCE&quot;, &quot;eu-west-1&quot;,
+                        &quot;alice&quot;, start, now, new BigDecimal(&quot;420.50&quot;), &quot;USD&quot;, &quot;Compute&quot;, &quot;Hrs&quot;, new BigDecimal(&quot;24&quot;),
+<span class="nc" id="L85">                        Map.of(&quot;Team&quot;, &quot;payments&quot;, &quot;Environment&quot;, &quot;prod&quot;, &quot;Product&quot;, &quot;checkout&quot;)</span>
+                ),
+                new IngestCostRecordRequest(
+                        null, &quot;eks-shared-core-01&quot;, CloudProviderType.AWS, &quot;EKS_CLUSTER&quot;, &quot;eu-west-1&quot;,
+                        &quot;platform&quot;, start, now, new BigDecimal(&quot;1000.00&quot;), &quot;USD&quot;, &quot;Container&quot;, &quot;Hrs&quot;, new BigDecimal(&quot;24&quot;),
+<span class="nc" id="L90">                        Map.of(&quot;Team&quot;, &quot;platform&quot;, &quot;Env&quot;, &quot;production&quot;)</span>
+                ),
+                new IngestCostRecordRequest(
+                        null, &quot;/subscriptions/sub1/aks-ml-gpu-node&quot;, CloudProviderType.AZURE, &quot;VIRTUAL_MACHINE&quot;, &quot;westeurope&quot;,
+                        &quot;data-ops&quot;, start, now, new BigDecimal(&quot;890.00&quot;), &quot;USD&quot;, &quot;GPU Compute&quot;, &quot;Hrs&quot;, new BigDecimal(&quot;24&quot;),
+<span class="nc" id="L95">                        Map.of(&quot;team&quot;, &quot;data&quot;, &quot;env&quot;, &quot;prod&quot;, &quot;app&quot;, &quot;ml-pipeline&quot;)</span>
+                ),
+                new IngestCostRecordRequest(
+                        null, &quot;vol-orphan-untagged-09&quot;, CloudProviderType.AWS, &quot;EBS_VOLUME&quot;, &quot;us-east-1&quot;,
+                        null, start, now, new BigDecimal(&quot;65.00&quot;), &quot;USD&quot;, &quot;Storage&quot;, &quot;GB-Mo&quot;, new BigDecimal(&quot;500&quot;),
+<span class="nc" id="L100">                        Map.of()</span>
+                )
+        ));
+<span class="nc" id="L103">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

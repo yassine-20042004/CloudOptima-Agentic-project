@@ -1,0 +1,387 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CostReportingService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cost-allocation-service</a> &gt; <a href="index.source.html" class="el_package">com.cloudoptima.cost.service</a> &gt; <span class="el_source">CostReportingService.java</span></div><h1>CostReportingService.java</h1><pre class="source lang-java linenums">package com.cloudoptima.cost.service;
+
+import com.cloudoptima.cost.api.ApiDtos.CostAllocationLineResponse;
+import com.cloudoptima.cost.api.ApiDtos.CostReportFeedResponse;
+import com.cloudoptima.cost.api.ApiDtos.CostSummaryBucket;
+import com.cloudoptima.cost.api.ApiDtos.CostSummaryResponse;
+import com.cloudoptima.cost.api.ApiDtos.NonCompliantResourceItem;
+import com.cloudoptima.cost.api.ApiDtos.SpendTrendPoint;
+import com.cloudoptima.cost.api.ApiDtos.SpendTrendResponse;
+import com.cloudoptima.cost.api.ApiDtos.TagComplianceResponse;
+import com.cloudoptima.cost.domain.CloudCostRecordEntity;
+import com.cloudoptima.cost.domain.CloudProviderType;
+import com.cloudoptima.cost.domain.CostAllocationEntity;
+import com.cloudoptima.cost.domain.CostCenterEntity;
+import com.cloudoptima.cost.domain.GroupByDimension;
+import com.cloudoptima.cost.domain.TagComplianceStatus;
+import com.cloudoptima.cost.domain.TrendGranularity;
+import com.cloudoptima.cost.model.TagResolution;
+import com.cloudoptima.cost.repository.CloudCostRecordRepository;
+import com.cloudoptima.cost.repository.CostAllocationRepository;
+import com.cloudoptima.cost.repository.CostCenterRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * Provides showback queries, dimensional spend summaries, budget utilization, and tag compliance reports.
+ */
+@Service
+public class CostReportingService {
+
+<span class="fc" id="L46">    private static final BigDecimal ONE_HUNDRED = new BigDecimal(&quot;100&quot;);</span>
+
+    private final CostAllocationRepository allocationRepository;
+    private final CloudCostRecordRepository costRecordRepository;
+    private final CostCenterRepository costCenterRepository;
+    private final CostAllocationEngineService engineService;
+    private final SmartTaggingService smartTaggingService;
+    private final JsonHelper jsonHelper;
+
+    public CostReportingService(
+            CostAllocationRepository allocationRepository,
+            CloudCostRecordRepository costRecordRepository,
+            CostCenterRepository costCenterRepository,
+            CostAllocationEngineService engineService,
+            SmartTaggingService smartTaggingService,
+            JsonHelper jsonHelper
+<span class="fc" id="L62">    ) {</span>
+<span class="fc" id="L63">        this.allocationRepository = allocationRepository;</span>
+<span class="fc" id="L64">        this.costRecordRepository = costRecordRepository;</span>
+<span class="fc" id="L65">        this.costCenterRepository = costCenterRepository;</span>
+<span class="fc" id="L66">        this.engineService = engineService;</span>
+<span class="fc" id="L67">        this.smartTaggingService = smartTaggingService;</span>
+<span class="fc" id="L68">        this.jsonHelper = jsonHelper;</span>
+<span class="fc" id="L69">    }</span>
+
+    @Transactional(readOnly = true)
+    public List&lt;CostAllocationLineResponse&gt; queryAllocations(
+            String team,
+            String product,
+            String environment,
+            String costCenterCode,
+            CloudProviderType provider,
+            Instant periodStart,
+            Instant periodEnd
+    ) {
+<span class="fc" id="L81">        return allocationRepository.findFiltered(</span>
+<span class="fc" id="L82">                        blankToNull(team),</span>
+<span class="fc" id="L83">                        blankToNull(product),</span>
+<span class="fc" id="L84">                        blankToNull(environment),</span>
+<span class="fc" id="L85">                        blankToNull(costCenterCode),</span>
+                        provider,
+                        periodStart,
+                        periodEnd
+<span class="fc" id="L89">                ).stream()</span>
+<span class="fc" id="L90">                .map(a -&gt; engineService.toLineResponse(a, a.getCostRecord()))</span>
+<span class="fc" id="L91">                .toList();</span>
+    }
+
+    @Transactional(readOnly = true)
+    public CostSummaryResponse getSummary(
+            GroupByDimension groupBy,
+            Instant periodStart,
+            Instant periodEnd
+    ) {
+<span class="fc" id="L100">        List&lt;CostAllocationEntity&gt; allocations = allocationRepository.findFiltered(</span>
+                null, null, null, null, null, periodStart, periodEnd
+        );
+
+<span class="fc" id="L104">        Map&lt;String, CostCenterEntity&gt; centersByCode = new LinkedHashMap&lt;&gt;();</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">        if (groupBy == GroupByDimension.COST_CENTER) {</span>
+<span class="fc bfc" id="L106" title="All 2 branches covered.">            for (CostCenterEntity cc : costCenterRepository.findAll()) {</span>
+<span class="fc" id="L107">                centersByCode.put(cc.getCode().toUpperCase(Locale.ROOT), cc);</span>
+<span class="fc" id="L108">            }</span>
+        }
+
+<span class="fc" id="L111">        Map&lt;String, BucketAccumulator&gt; grouped = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L112">        BigDecimal grandTotal = BigDecimal.ZERO;</span>
+
+<span class="fc bfc" id="L114" title="All 2 branches covered.">        for (CostAllocationEntity allocation : allocations) {</span>
+<span class="fc" id="L115">            String key = extractDimensionKey(allocation, groupBy);</span>
+<span class="fc" id="L116">            grouped.computeIfAbsent(key, ignored -&gt; new BucketAccumulator())</span>
+<span class="fc" id="L117">                    .add(allocation.getAllocatedAmount());</span>
+<span class="fc" id="L118">            grandTotal = grandTotal.add(allocation.getAllocatedAmount());</span>
+<span class="fc" id="L119">        }</span>
+
+<span class="fc" id="L121">        final BigDecimal finalTotal = grandTotal.setScale(4, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L122">        List&lt;CostSummaryBucket&gt; buckets = new ArrayList&lt;&gt;(grouped.size());</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        for (Map.Entry&lt;String, BucketAccumulator&gt; entry : grouped.entrySet()) {</span>
+<span class="fc" id="L124">            String key = entry.getKey();</span>
+<span class="fc" id="L125">            BucketAccumulator acc = entry.getValue();</span>
+<span class="fc" id="L126">            BigDecimal amount = acc.total.setScale(4, RoundingMode.HALF_UP);</span>
+<span class="pc bpc" id="L127" title="1 of 2 branches missed.">            BigDecimal sharePercent = finalTotal.compareTo(BigDecimal.ZERO) &gt; 0</span>
+<span class="fc" id="L128">                    ? amount.multiply(ONE_HUNDRED).divide(finalTotal, 2, RoundingMode.HALF_UP)</span>
+<span class="pc" id="L129">                    : BigDecimal.ZERO;</span>
+
+<span class="fc" id="L131">            BigDecimal budget = null;</span>
+<span class="fc" id="L132">            BigDecimal budgetUtilization = null;</span>
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">            if (groupBy == GroupByDimension.COST_CENTER) {</span>
+<span class="fc" id="L134">                CostCenterEntity cc = centersByCode.get(key.toUpperCase(Locale.ROOT));</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">                if (cc != null) {</span>
+<span class="fc" id="L136">                    budget = cc.getMonthlyBudget();</span>
+<span class="pc bpc" id="L137" title="1 of 2 branches missed.">                    if (budget.compareTo(BigDecimal.ZERO) &gt; 0) {</span>
+<span class="fc" id="L138">                        budgetUtilization = amount.multiply(ONE_HUNDRED)</span>
+<span class="fc" id="L139">                                .divide(budget, 2, RoundingMode.HALF_UP);</span>
+                    }
+                }
+            }
+
+<span class="fc" id="L144">            buckets.add(new CostSummaryBucket(key, amount, sharePercent, acc.count, budget, budgetUtilization));</span>
+<span class="fc" id="L145">        }</span>
+
+<span class="fc" id="L147">        buckets.sort(Comparator.comparing(CostSummaryBucket::totalAllocatedAmount).reversed());</span>
+
+<span class="fc" id="L149">        return new CostSummaryResponse(groupBy, finalTotal, &quot;USD&quot;, buckets);</span>
+    }
+
+    @Transactional(readOnly = true)
+    public TagComplianceResponse getComplianceReport() {
+<span class="fc" id="L154">        List&lt;CloudCostRecordEntity&gt; allRecords = costRecordRepository.findAll();</span>
+
+<span class="fc" id="L156">        long compliantCount = 0;</span>
+<span class="fc" id="L157">        long partialCount = 0;</span>
+<span class="fc" id="L158">        long untaggedCount = 0;</span>
+<span class="fc" id="L159">        BigDecimal totalSpend = BigDecimal.ZERO;</span>
+<span class="fc" id="L160">        BigDecimal compliantSpend = BigDecimal.ZERO;</span>
+<span class="fc" id="L161">        List&lt;NonCompliantResourceItem&gt; nonCompliantItems = new ArrayList&lt;&gt;();</span>
+
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        for (CloudCostRecordEntity record : allRecords) {</span>
+<span class="fc" id="L164">            totalSpend = totalSpend.add(record.getAmount());</span>
+<span class="fc bfc" id="L165" title="All 2 branches covered.">            if (record.getComplianceStatus() == TagComplianceStatus.COMPLIANT) {</span>
+<span class="fc" id="L166">                compliantCount++;</span>
+<span class="fc" id="L167">                compliantSpend = compliantSpend.add(record.getAmount());</span>
+            } else {
+<span class="pc bpc" id="L169" title="1 of 2 branches missed.">                if (record.getComplianceStatus() == TagComplianceStatus.PARTIALLY_TAGGED) {</span>
+<span class="nc" id="L170">                    partialCount++;</span>
+                } else {
+<span class="fc" id="L172">                    untaggedCount++;</span>
+                }
+<span class="fc" id="L174">                Map&lt;String, String&gt; tags = jsonHelper.readTagsMap(record.getRawTagsJson());</span>
+<span class="fc" id="L175">                TagResolution resolution = smartTaggingService.resolveTags(record.getExternalResourceId(), tags);</span>
+<span class="fc" id="L176">                nonCompliantItems.add(new NonCompliantResourceItem(</span>
+<span class="fc" id="L177">                        record.getId(),</span>
+<span class="fc" id="L178">                        record.getExternalResourceId(),</span>
+<span class="fc" id="L179">                        record.getProvider(),</span>
+<span class="fc" id="L180">                        record.getAmount(),</span>
+<span class="fc" id="L181">                        record.getCurrency(),</span>
+<span class="fc" id="L182">                        record.getComplianceStatus(),</span>
+<span class="fc" id="L183">                        resolution.missingRequiredTags()</span>
+                ));
+            }
+<span class="fc" id="L186">        }</span>
+
+<span class="fc" id="L188">        long totalCount = allRecords.size();</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">        double complianceRate = totalCount == 0</span>
+<span class="nc" id="L190">                ? 100.0</span>
+<span class="fc" id="L191">                : Math.round((compliantCount * 10000.0) / totalCount) / 100.0;</span>
+
+<span class="fc" id="L193">        BigDecimal nonCompliantSpend = totalSpend.subtract(compliantSpend).setScale(4, RoundingMode.HALF_UP);</span>
+
+<span class="fc" id="L195">        return new TagComplianceResponse(</span>
+                totalCount,
+                compliantCount,
+                partialCount,
+                untaggedCount,
+                complianceRate,
+<span class="fc" id="L201">                totalSpend.setScale(4, RoundingMode.HALF_UP),</span>
+<span class="fc" id="L202">                compliantSpend.setScale(4, RoundingMode.HALF_UP),</span>
+                nonCompliantSpend,
+                nonCompliantItems
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public SpendTrendResponse getTrends(
+            TrendGranularity granularity,
+            String team,
+            String product,
+            String environment,
+            String costCenterCode,
+            CloudProviderType provider,
+            Instant periodStart,
+            Instant periodEnd
+    ) {
+<span class="fc" id="L219">        List&lt;CostAllocationEntity&gt; allocations = allocationRepository.findFiltered(</span>
+<span class="fc" id="L220">                blankToNull(team),</span>
+<span class="fc" id="L221">                blankToNull(product),</span>
+<span class="fc" id="L222">                blankToNull(environment),</span>
+<span class="fc" id="L223">                blankToNull(costCenterCode),</span>
+                provider,
+                periodStart,
+                periodEnd
+        );
+
+<span class="fc" id="L229">        Map&lt;String, BucketAccumulator&gt; bucketsByDate = new TreeMap&lt;&gt;();</span>
+<span class="fc" id="L230">        BigDecimal grandTotal = BigDecimal.ZERO;</span>
+
+<span class="fc bfc" id="L232" title="All 2 branches covered.">        for (CostAllocationEntity allocation : allocations) {</span>
+<span class="fc" id="L233">            Instant anchor = allocation.getCostRecord().getPeriodStart();</span>
+<span class="fc" id="L234">            String bucket = formatTrendBucket(anchor, granularity);</span>
+<span class="fc" id="L235">            bucketsByDate.computeIfAbsent(bucket, ignored -&gt; new BucketAccumulator())</span>
+<span class="fc" id="L236">                    .add(allocation.getAllocatedAmount());</span>
+<span class="fc" id="L237">            grandTotal = grandTotal.add(allocation.getAllocatedAmount());</span>
+<span class="fc" id="L238">        }</span>
+
+<span class="fc" id="L240">        List&lt;SpendTrendPoint&gt; points = new ArrayList&lt;&gt;(bucketsByDate.size());</span>
+<span class="fc bfc" id="L241" title="All 2 branches covered.">        for (Map.Entry&lt;String, BucketAccumulator&gt; entry : bucketsByDate.entrySet()) {</span>
+<span class="fc" id="L242">            BucketAccumulator acc = entry.getValue();</span>
+<span class="fc" id="L243">            points.add(new SpendTrendPoint(</span>
+<span class="fc" id="L244">                    entry.getKey(),</span>
+<span class="fc" id="L245">                    acc.total.setScale(4, RoundingMode.HALF_UP),</span>
+                    acc.count
+            ));
+<span class="fc" id="L248">        }</span>
+
+<span class="fc" id="L250">        return new SpendTrendResponse(</span>
+                granularity,
+<span class="fc" id="L252">                grandTotal.setScale(4, RoundingMode.HALF_UP),</span>
+                &quot;USD&quot;,
+                points
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public CostReportFeedResponse buildReportFeed(
+            String team,
+            String product,
+            String environment,
+            String costCenterCode,
+            CloudProviderType provider,
+            Instant periodStart,
+            Instant periodEnd
+    ) {
+<span class="fc" id="L268">        List&lt;CostAllocationLineResponse&gt; lines = queryAllocations(</span>
+                team, product, environment, costCenterCode, provider, periodStart, periodEnd
+        );
+<span class="fc" id="L271">        BigDecimal totalAllocated = lines.stream()</span>
+<span class="fc" id="L272">                .map(CostAllocationLineResponse::allocatedAmount)</span>
+<span class="fc" id="L273">                .reduce(BigDecimal.ZERO, BigDecimal::add)</span>
+<span class="fc" id="L274">                .setScale(4, RoundingMode.HALF_UP);</span>
+
+<span class="fc" id="L276">        return new CostReportFeedResponse(</span>
+<span class="fc" id="L277">                Instant.now(),</span>
+<span class="fc" id="L278">                lines.size(),</span>
+                totalAllocated,
+                &quot;USD&quot;,
+<span class="fc" id="L281">                getComplianceReport(),</span>
+                lines
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportCsv(
+            String team,
+            String product,
+            String environment,
+            String costCenterCode,
+            CloudProviderType provider,
+            Instant periodStart,
+            Instant periodEnd
+    ) {
+<span class="fc" id="L296">        List&lt;CostAllocationLineResponse&gt; lines = queryAllocations(</span>
+                team, product, environment, costCenterCode, provider, periodStart, periodEnd
+        );
+<span class="fc" id="L299">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L300">        sb.append(&quot;allocationId,costRecordId,externalResourceId,provider,resourceType,region,&quot;)</span>
+<span class="fc" id="L301">                .append(&quot;periodStart,periodEnd,originalAmount,currency,team,product,environment,&quot;)</span>
+<span class="fc" id="L302">                .append(&quot;costCenterCode,allocationPercentage,allocatedAmount,allocationSource,ruleName,complianceStatus\n&quot;);</span>
+
+<span class="fc bfc" id="L304" title="All 2 branches covered.">        for (CostAllocationLineResponse line : lines) {</span>
+<span class="fc" id="L305">            sb.append(line.allocationId()).append(',')</span>
+<span class="fc" id="L306">                    .append(line.costRecordId()).append(',')</span>
+<span class="fc" id="L307">                    .append(escapeCsv(line.externalResourceId())).append(',')</span>
+<span class="fc" id="L308">                    .append(line.provider()).append(',')</span>
+<span class="fc" id="L309">                    .append(escapeCsv(line.resourceType())).append(',')</span>
+<span class="fc" id="L310">                    .append(escapeCsv(line.region())).append(',')</span>
+<span class="fc" id="L311">                    .append(line.periodStart()).append(',')</span>
+<span class="fc" id="L312">                    .append(line.periodEnd()).append(',')</span>
+<span class="fc" id="L313">                    .append(line.originalAmount()).append(',')</span>
+<span class="fc" id="L314">                    .append(escapeCsv(line.currency())).append(',')</span>
+<span class="fc" id="L315">                    .append(escapeCsv(line.team())).append(',')</span>
+<span class="fc" id="L316">                    .append(escapeCsv(line.product())).append(',')</span>
+<span class="fc" id="L317">                    .append(escapeCsv(line.environment())).append(',')</span>
+<span class="fc" id="L318">                    .append(escapeCsv(line.costCenterCode())).append(',')</span>
+<span class="fc" id="L319">                    .append(line.allocationPercentage()).append(',')</span>
+<span class="fc" id="L320">                    .append(line.allocatedAmount()).append(',')</span>
+<span class="fc" id="L321">                    .append(line.allocationSource()).append(',')</span>
+<span class="fc" id="L322">                    .append(escapeCsv(line.ruleName())).append(',')</span>
+<span class="fc" id="L323">                    .append(line.complianceStatus())</span>
+<span class="fc" id="L324">                    .append('\n');</span>
+<span class="fc" id="L325">        }</span>
+<span class="fc" id="L326">        return sb.toString().getBytes(StandardCharsets.UTF_8);</span>
+    }
+
+    public byte[] exportJson(
+            String team,
+            String product,
+            String environment,
+            String costCenterCode,
+            CloudProviderType provider,
+            Instant periodStart,
+            Instant periodEnd
+    ) {
+<span class="fc" id="L338">        CostReportFeedResponse feed = buildReportFeed(</span>
+                team, product, environment, costCenterCode, provider, periodStart, periodEnd
+        );
+<span class="fc" id="L341">        return jsonHelper.writeJson(feed).getBytes(StandardCharsets.UTF_8);</span>
+    }
+
+    private String formatTrendBucket(Instant timestamp, TrendGranularity granularity) {
+<span class="fc bfc" id="L345" title="All 2 branches covered.">        if (granularity == TrendGranularity.MONTHLY) {</span>
+<span class="fc" id="L346">            return YearMonth.from(timestamp.atOffset(ZoneOffset.UTC)).toString();</span>
+        }
+<span class="fc" id="L348">        return LocalDate.ofInstant(timestamp, ZoneOffset.UTC).toString();</span>
+    }
+
+    private String escapeCsv(String value) {
+<span class="fc bfc" id="L352" title="All 2 branches covered.">        if (value == null) {</span>
+<span class="fc" id="L353">            return &quot;&quot;;</span>
+        }
+<span class="pc bpc" id="L355" title="2 of 4 branches missed.">        boolean needsQuotes = value.contains(&quot;,&quot;) || value.contains(&quot;\&quot;&quot;)</span>
+<span class="pc bpc" id="L356" title="2 of 4 branches missed.">                || value.contains(&quot;\n&quot;) || value.contains(&quot;\r&quot;);</span>
+<span class="pc bpc" id="L357" title="1 of 2 branches missed.">        if (!needsQuotes) {</span>
+<span class="fc" id="L358">            return value;</span>
+        }
+<span class="nc" id="L360">        return &quot;\&quot;&quot; + value.replace(&quot;\&quot;&quot;, &quot;\&quot;\&quot;&quot;) + &quot;\&quot;&quot;;</span>
+    }
+
+    private String extractDimensionKey(CostAllocationEntity allocation, GroupByDimension groupBy) {
+<span class="pc bpc" id="L364" title="4 of 5 branches missed.">        return switch (groupBy) {</span>
+<span class="nc" id="L365">            case TEAM -&gt; allocation.getTeam();</span>
+<span class="nc" id="L366">            case PRODUCT -&gt; allocation.getProduct();</span>
+<span class="nc" id="L367">            case ENVIRONMENT -&gt; allocation.getEnvironment();</span>
+<span class="fc" id="L368">            case COST_CENTER -&gt; allocation.getCostCenterCode();</span>
+<span class="nc" id="L369">            case PROVIDER -&gt; allocation.getCostRecord().getProvider().name();</span>
+        };
+    }
+
+    private static String blankToNull(String value) {
+<span class="pc bpc" id="L374" title="1 of 4 branches missed.">        return (value == null || value.isBlank()) ? null : value.trim();</span>
+    }
+
+<span class="fc" id="L377">    private static final class BucketAccumulator {</span>
+<span class="fc" id="L378">        private BigDecimal total = BigDecimal.ZERO;</span>
+<span class="fc" id="L379">        private long count = 0;</span>
+
+        void add(BigDecimal amount) {
+<span class="fc" id="L382">            total = total.add(amount);</span>
+<span class="fc" id="L383">            count++;</span>
+<span class="fc" id="L384">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>
