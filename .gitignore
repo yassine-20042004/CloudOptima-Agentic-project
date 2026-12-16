@@ -1,0 +1,7 @@
+target/
+*.log
+logs/
+.cloudoptima.pids
+.idea/
+*.iml
+.DS_Store

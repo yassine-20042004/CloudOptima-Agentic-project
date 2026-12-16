@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, timer } from 'rxjs';
@@ -23,6 +23,8 @@ interface Compliance {
 }
 interface Center { code: string; name: string; department: string; owner: string; monthlyBudget: number; currency: string }
 interface Allocation { allocationId: number; periodStart: string; externalResourceId: string; provider: string; resourceType: string; team: string; product: string; environment: string; costCenterCode: string; allocatedAmount: number; currency: string; complianceStatus: string; allocationSource: string }
+interface ApiAllocation { id: number; resourceId: string; provider: string; resourceType: string; team: string; product: string; environment: string; costCenter: string; allocatedCost: number; currency: string; allocationRule: string; untaggedFallback: boolean; allocatedAt: string }
+interface ApiBudget { team: string; monthlyBudget: number; currentSpend: number; currency: string }
 type Period = '30' | '90' | '365';
 
 @Component({
@@ -90,11 +92,26 @@ export class AppComponent implements OnInit {
   loadDashboard(): void {
     this.loading.set(true); this.error.set('');
     const end = new Date(); end.setHours(23, 59, 59, 999); const start = new Date(); start.setDate(start.getDate() - Number(this.period())); start.setHours(0, 0, 0, 0);
-    const params = new HttpParams().set('periodStart', start.toISOString()).set('periodEnd', end.toISOString());
-    const periodParams = new HttpParams().set('periodStart', start.toISOString()).set('periodEnd', end.toISOString());
-    const summaryParams = new HttpParams().set('groupBy', this.groupBy()).set('periodStart', start.toISOString()).set('periodEnd', end.toISOString());
-    const trendsParams = new HttpParams().set('granularity', this.period() === '365' ? 'MONTHLY' : 'DAILY').set('periodStart', start.toISOString()).set('periodEnd', end.toISOString());
-    forkJoin({ summary: this.http.get<Summary>(`${this.apiBase}/summary`, { params: summaryParams }), trends: this.http.get<Trends>(`${this.apiBase}/trends`, { params: trendsParams }), compliance: this.http.get<Compliance>(`${this.apiBase}/compliance`), centers: this.http.get<Center[]>(`${this.apiBase}/centers`), allocations: this.http.get<Allocation[]>(`${this.apiBase}/allocations`, { params: periodParams }) }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: data => { this.summary.set(data.summary); this.trends.set(data.trends); this.compliance.set(data.compliance); this.centers.set(data.centers); this.allocations.set(data.allocations); this.loading.set(false); this.lastUpdated.set(new Date()); }, error: (err: unknown) => { this.error.set(this.describeApiError(err)); this.loading.set(false); } });
+    forkJoin({ allocations: this.http.get<ApiAllocation[]>(`${this.apiBase}/allocations`), budgets: this.http.get<ApiBudget[]>(`${this.apiBase}/budgets`) }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: data => {
+      const rows = data.allocations.map(row => ({ allocationId: row.id, periodStart: row.allocatedAt, externalResourceId: row.resourceId, provider: row.provider, resourceType: row.resourceType, team: row.team, product: row.product, environment: row.environment, costCenterCode: row.costCenter, allocatedAmount: row.allocatedCost, currency: row.currency || 'USD', complianceStatus: row.untaggedFallback ? 'UNTAGGED' : 'COMPLIANT', allocationSource: row.allocationRule }));
+      const inPeriod = rows.filter(row => Date.parse(row.periodStart) >= start.getTime() && Date.parse(row.periodStart) <= end.getTime());
+      this.allocations.set(inPeriod);
+      this.centers.set(data.budgets.map(budget => ({ code: `CC-${budget.team.toUpperCase().replaceAll('-', '_')}`, name: budget.team, department: budget.team, owner: '', monthlyBudget: budget.monthlyBudget, currency: budget.currency || 'USD' })));
+      this.rebuildDashboard(); this.loading.set(false); this.lastUpdated.set(new Date());
+    }, error: (err: unknown) => { this.error.set(this.describeApiError(err)); this.loading.set(false); } });
+  }
+  private rebuildDashboard(): void {
+    const rows = this.allocations(); const total = rows.reduce((sum, row) => sum + row.allocatedAmount, 0);
+    const field: Record<string, keyof Allocation> = { TEAM: 'team', PRODUCT: 'product', ENVIRONMENT: 'environment', COST_CENTER: 'costCenterCode', PROVIDER: 'provider' };
+    const grouped = new Map<string, Allocation[]>();
+    rows.forEach(row => { const key = String(row[field[this.groupBy()] ?? 'team'] || 'Unassigned'); grouped.set(key, [...(grouped.get(key) ?? []), row]); });
+    const budgets = new Map(this.centers().map(center => [center.name, center.monthlyBudget]));
+    this.summary.set({ groupBy: this.groupBy(), grandTotal: total, currency: rows[0]?.currency || 'USD', breakdown: [...grouped].map(([key, items]) => { const amount = items.reduce((sum, row) => sum + row.allocatedAmount, 0); const budget = this.groupBy() === 'TEAM' ? budgets.get(key) ?? null : null; return { key, totalAllocatedAmount: amount, percentageOfTotal: total ? amount / total * 100 : 0, allocationCount: items.length, monthlyBudget: budget, budgetUtilizationPercent: budget ? amount / budget * 100 : null }; }).sort((a, b) => b.totalAllocatedAmount - a.totalAllocatedAmount) });
+    const points = new Map<string, Allocation[]>(); rows.forEach(row => { const date = new Date(row.periodStart); const key = this.period() === '365' ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}` : date.toISOString().slice(0, 10); points.set(key, [...(points.get(key) ?? []), row]); });
+    const trendPoints = [...points].sort(([a], [b]) => a.localeCompare(b)).map(([bucket, items]) => ({ bucket, totalAllocatedAmount: items.reduce((sum, row) => sum + row.allocatedAmount, 0), allocationCount: items.length }));
+    this.trends.set({ granularity: this.period() === '365' ? 'MONTHLY' : 'DAILY', grandTotal: total, currency: rows[0]?.currency || 'USD', points: trendPoints });
+    const missing = rows.filter(row => row.complianceStatus !== 'COMPLIANT'); const spend = missing.reduce((sum, row) => sum + row.allocatedAmount, 0);
+    this.compliance.set({ totalRecords: rows.length, compliantRecords: rows.length - missing.length, partiallyTaggedRecords: 0, untaggedRecords: missing.length, complianceRatePercent: rows.length ? (rows.length - missing.length) / rows.length * 100 : 100, totalSpend: total, compliantSpend: total - spend, nonCompliantSpend: spend, nonCompliantItems: missing.map(row => ({ externalResourceId: row.externalResourceId, provider: row.provider, amount: row.allocatedAmount, currency: row.currency, complianceStatus: row.complianceStatus, missingRequiredTags: ['team', 'product', 'environment'] })) });
   }
   private describeApiError(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
@@ -108,7 +125,7 @@ export class AppComponent implements OnInit {
     }
     return error instanceof Error ? error.message : 'The cost service could not be reached.';
   }
-  loadSummary(): void { const end = new Date(); end.setHours(23, 59, 59, 999); const start = new Date(); start.setDate(start.getDate() - Number(this.period())); start.setHours(0, 0, 0, 0); const params = new HttpParams().set('groupBy', this.groupBy()).set('periodStart', start.toISOString()).set('periodEnd', end.toISOString()); this.http.get<Summary>(`${this.apiBase}/summary`, { params }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: value => this.summary.set(value), error: () => {} }); }
+  loadSummary(): void { this.rebuildDashboard(); }
   get totalSpend(): () => number { return () => this.summary()?.grandTotal ?? this.trends()?.grandTotal ?? 0; }
   get totalBudget(): () => number { return () => this.centers().reduce((sum, center) => sum + (Number(center.monthlyBudget) || 0), 0); }
   get budgetUtilization(): () => number { return () => this.totalBudget() ? Math.round(this.totalSpend() / this.totalBudget() * 100) : 0; }
@@ -134,5 +151,5 @@ export class AppComponent implements OnInit {
   formatSource(source: string): string { return source === 'RULE_MATCH' ? 'Rule based' : source === 'SHARED_SPLIT' ? 'Shared split' : source === 'TAG_MATCH' ? 'Tag matched' : source || 'Allocated'; }
   formatStatus(status: string): string { return status === 'COMPLIANT' ? 'Compliant' : status === 'PARTIALLY_TAGGED' ? 'Partial tags' : 'Missing tags'; }
   clearFilters(): void { this.search.set(''); this.providerFilter.set(''); this.teamFilter.set(''); }
-  exportReport(): void { window.open(`${this.apiBase}/reports/export?format=CSV`, '_blank', 'noopener'); }
+  exportReport(): void { const columns = ['resource', 'provider', 'team', 'product', 'environment', 'cost center', 'allocated cost', 'currency', 'date']; const csv = [columns, ...this.allocations().map(row => [row.externalResourceId, row.provider, row.team, row.product, row.environment, row.costCenterCode, row.allocatedAmount, row.currency, row.periodStart])].map(line => line.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\r\n'); const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const link = document.createElement('a'); link.href = url; link.download = 'cloudoptima-allocations.csv'; link.click(); URL.revokeObjectURL(url); }
 }

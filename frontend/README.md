@@ -17,6 +17,6 @@ npm install
 npm start
 ```
 
-Open `http://localhost:4200`. During local development, Angular proxies `/api` requests directly to the cost allocation service on `http://localhost:8084`, avoiding browser CORS restrictions and API gateway/Eureka routing. Start the cost allocation service before opening the dashboard. To use a different API host, set `window.CLOUDOPTIMA_API_URL` before the Angular bundle loads (for example, `http://localhost:8090/api/cost` to route through the API gateway).
+Open `http://localhost:4200`. During local development, Angular proxies `/api` requests to the API gateway at `http://localhost:8090`, which routes to the cost allocation service through Eureka. Start Eureka, the cost allocation service, and the API gateway before opening the dashboard. The dashboard reads allocations from `GET /api/cost/allocations` and budgets from `GET /api/cost/budgets`; it builds its charts from those responses.
 
-The demo profile creates sample data only when the database has no existing cost centers. Restarting an in-memory H2 database starts with a fresh demo dataset.
+The demo profile creates a 30-day sample dataset only when the allocation database is empty. Swagger can add records through `POST http://localhost:8090/api/cost/allocate`; refresh the dashboard or wait for its 15-second refresh. Restarting an in-memory H2 database starts with a fresh demo dataset.

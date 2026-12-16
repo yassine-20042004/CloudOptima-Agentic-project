@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudOptima Agentic – Console FinOps & Comité d'Agents IA</title>
+    <style>
+        :root {
+            --bg: #0b1120;
+            --card: #111827;
+            --border: #1f2937;
+            --text: #f3f4f6;
+            --muted: #9ca3af;
+            --accent: #38bdf8;
+            --green: #10b981;
+            --amber: #f59e0b;
+            --red: #ef4444;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+        body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+        header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; }
+        h1 { margin: 0; font-size: 1.5rem; color: var(--accent); }
+        .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+        .card h2 { margin-top: 0; font-size: 1.1rem; display: flex; justify-content: space-between; align-items: center; }
+        .badge { font-size: 0.72rem; padding: 3px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.15); color: var(--accent); }
+        .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+        button { background: #1e293b; color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 0.85rem; }
+        button:hover { border-color: var(--accent); background: #0f172a; }
+        button.primary { background: #0284c7; border-color: #0284c7; }
+        button.success { background: #059669; border-color: #059669; }
+        button.danger { background: #dc2626; border-color: #dc2626; }
+        pre { background: #030712; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 0.78rem; max-height: 260px; overflow: auto; color: #cbd5e1; }
+        .session-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; background: #0f172a; }
+        .session-item small { color: var(--muted); display: block; margin: 4px 0; }
+    </style>
+</head>
+<body>
+<header>
+    <div>
+        <h1>CloudOptima Agentic – Interface FinOps Multi-Cloud</h1>
+        <div class="subtitle">API Gateway (:8080) &rarr; Ingestion (:8081) | Cost Allocation (:8082) | Analytics (:8083) | Agent Orchestrator (:8084)</div>
+    </div>
+    <button class="primary" onclick="refreshAll()">Rafraîchir tout</button>
+</header>
+
+<div class="grid">
+    <!-- 1. Ingestion Service -->
+    <section class="card">
+        <h2>1. Ingestion Multi-Cloud <span class="badge">EF-ING :8081</span></h2>
+        <div class="actions">
+            <button class="primary" onclick="triggerIngestion('AWS', 'aws-prod-101', false)">Collecter AWS (Sync)</button>
+            <button class="primary" onclick="triggerIngestion('AZURE', 'az-sub-202', false)">Collecter Azure (Sync)</button>
+            <button onclick="triggerIngestion('AWS', 'aws-prod-101', true)">Job RabbitMQ (Async)</button>
+            <button onclick="loadEndpoint('/api/ingestion/summary', 'ingestion-out')">Résumé</button>
+        </div>
+        <pre id="ingestion-out">Prêt pour la collecte AWS/Azure...</pre>
+    </section>
+
+    <!-- 2. Cost Allocation Service -->
+    <section class="card">
+        <h2>2. Allocation des Coûts <span class="badge">COST :8082</span></h2>
+        <div class="actions">
+            <button class="primary" onclick="loadEndpoint('/api/cost/breakdown/teams', 'cost-out')">Breakdown Équipes</button>
+            <button onclick="loadEndpoint('/api/cost/budgets', 'cost-out')">Budgets</button>
+            <button onclick="loadEndpoint('/api/cost/allocations', 'cost-out')">Allocations</button>
+            <button onclick="postEmpty('/api/cost/recalculate/ai-labs', 'cost-out')">Recalcul RabbitMQ</button>
+        </div>
+        <pre id="cost-out">En attente de données d'allocation...</pre>
+    </section>
+
+    <!-- 3. Analytics & Forecasting Service -->
+    <section class="card">
+        <h2>3. Analytics &amp; Prévision 24h <span class="badge">EF-ANA :8083</span></h2>
+        <div class="actions">
+            <button class="primary" onclick="loadEndpoint('/api/analytics/anomalies', 'analytics-out')">Anomalies (IF/VAE)</button>
+            <button onclick="loadEndpoint('/api/analytics/orphans', 'analytics-out')">Ressources Orphelines</button>
+            <button onclick="postEmpty('/api/analytics/forecast/ai-labs', 'analytics-out')">Prévision 24h GBM-LSTM</button>
+            <button onclick="loadEndpoint('/api/analytics/recommendations', 'analytics-out')">Rightsizing</button>
+        </div>
+        <pre id="analytics-out">En attente d'analyse ML...</pre>
+    </section>
+
+    <!-- 4. Agentic FinOps Committee -->
+    <section class="card">
+        <h2>4. Comité d'Agents IA (HITL) <span class="badge">EF-AGC :8084</span></h2>
+        <div class="actions">
+            <button class="primary" onclick="proposeTestAction('SUPERVISED')">Proposer Remédiation</button>
+            <button onclick="proposeTestAction('SIMULATION')">Simuler (Dry-Run)</button>
+            <button onclick="loadSessions()">Sessions</button>
+            <button onclick="loadEndpoint('/api/agent/audit-logs', 'agent-out')">Journal Audit SHA-256</button>
+        </div>
+        <div id="sessions-list"></div>
+        <pre id="agent-out">Comité d'Agents (Télémétrie &rarr; Analyse &rarr; Exécution) prêt...</pre>
+    </section>
+</div>
+
+<script>
+    async function loadEndpoint(url, targetId) {
+        const res = await fetch(url);
+        const data = await res.json();
+        document.getElementById(targetId).textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function postEmpty(url, targetId) {
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const data = await res.json();
+        document.getElementById(targetId).textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function triggerIngestion(provider, accountId, asyncViaRabbitMq) {
+        const res = await fetch('/api/ingestion/collect', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ provider, accountId, asyncViaRabbitMq })
+        });
+        const data = await res.json();
+        document.getElementById('ingestion-out').textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function proposeTestAction(executionMode) {
+        const res = await fetch('/api/agent/propose', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                resourceId: 'i-0gpu9918aa3300112',
+                provider: 'AWS',
+                resourceType: 'GPU_INSTANCE',
+                team: 'ai-labs',
+                environment: 'staging',
+                recommendedAction: 'DOWNSIZE_GPU_INSTANCE',
+                actualCost: 3890.0,
+                estimatedMonthlySavings: 1945.0,
+                anomalyType: 'IDLE_GPU',
+                executionMode
+            })
+        });
+        const data = await res.json();
+        document.getElementById('agent-out').textContent = JSON.stringify(data, null, 2);
+        await loadSessions();
+    }
+
+    async function loadSessions() {
+        const res = await fetch('/api/agent/sessions');
+        const sessions = await res.json();
+        const container = document.getElementById('sessions-list');
+        container.innerHTML = sessions.map(s => `
+            <div class="session-item">
+                <strong>${s.proposedAction}</strong> sur <code>${s.resourceId}</code> [${s.status}]
+                <small>Économies: $${s.estimatedMonthlySavings}/mois | Blast Radius: ${s.blastRadiusScore} | Corr: ${s.correlationId}</small>
+                ${s.status === 'AWAITING_HUMAN_APPROVAL' ? `
+                    <button class="success" onclick="decideSession('${s.correlationId}', 'approve')">Approuver &amp; Exécuter</button>
+                    <button class="danger" onclick="decideSession('${s.correlationId}', 'reject')">Rejeter</button>
+                ` : ''}
+            </div>
+        `).join('');
+    }
+
+    async function decideSession(correlationId, action) {
+        const res = await fetch(`/api/agent/sessions/${correlationId}/${action}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ approver: 'finops.lead@cloudoptima.io', comment: `Decision: ${action}` })
+        });
+        const data = await res.json();
+        document.getElementById('agent-out').textContent = JSON.stringify(data, null, 2);
+        await loadSessions();
+    }
+
+    function refreshAll() {
+        loadEndpoint('/api/ingestion/summary', 'ingestion-out');
+        loadEndpoint('/api/cost/breakdown/teams', 'cost-out');
+        loadEndpoint('/api/analytics/anomalies', 'analytics-out');
+        loadSessions();
+    }
+</script>
+</body>
+</html>

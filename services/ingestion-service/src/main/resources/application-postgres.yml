@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:5432/${POSTGRES_DB:cloudoptima_ingestion}
+    driver-class-name: org.postgresql.Driver
+    username: ${POSTGRES_USER:cloudoptima}
+    password: ${POSTGRES_PASSWORD:cloudoptima}
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: true
