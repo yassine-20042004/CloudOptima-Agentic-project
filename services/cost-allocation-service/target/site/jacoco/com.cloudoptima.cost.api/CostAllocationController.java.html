@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CostAllocationController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cost-allocation-service</a> &gt; <a href="index.source.html" class="el_package">com.cloudoptima.cost.api</a> &gt; <span class="el_source">CostAllocationController.java</span></div><h1>CostAllocationController.java</h1><pre class="source lang-java linenums">package com.cloudoptima.cost.api;
+
+import com.cloudoptima.cost.api.ApiDtos.AllocationRuleResponse;
+import com.cloudoptima.cost.api.ApiDtos.BatchIngestRequest;
+import com.cloudoptima.cost.api.ApiDtos.CostAllocationLineResponse;
+import com.cloudoptima.cost.api.ApiDtos.CostCenterResponse;
+import com.cloudoptima.cost.api.ApiDtos.CostSummaryResponse;
+import com.cloudoptima.cost.api.ApiDtos.CreateAllocationRuleRequest;
+import com.cloudoptima.cost.api.ApiDtos.CreateCostCenterRequest;
+import com.cloudoptima.cost.api.ApiDtos.IngestCostRecordRequest;
+import com.cloudoptima.cost.api.ApiDtos.IngestCostResultResponse;
+import com.cloudoptima.cost.api.ApiDtos.ReallocateResponse;
+import com.cloudoptima.cost.api.ApiDtos.SpendTrendResponse;
+import com.cloudoptima.cost.api.ApiDtos.TagComplianceResponse;
+import com.cloudoptima.cost.domain.CloudProviderType;
+import com.cloudoptima.cost.domain.GroupByDimension;
+import com.cloudoptima.cost.domain.ReportFormat;
+import com.cloudoptima.cost.domain.TrendGranularity;
+import com.cloudoptima.cost.service.AllocationRuleService;
+import com.cloudoptima.cost.service.CostAllocationEngineService;
+import com.cloudoptima.cost.service.CostCenterService;
+import com.cloudoptima.cost.service.CostReportingService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * REST endpoints for cost center management, allocation rules, cost ingestion, and showback reporting.
+ */
+@RestController
+@RequestMapping(&quot;/api/cost&quot;)
+@Tag(name = &quot;Cost Allocation&quot;, description = &quot;Multi-cloud cost allocation, smart tagging, and showback API&quot;)
+public class CostAllocationController {
+
+    private final CostCenterService costCenterService;
+    private final AllocationRuleService ruleService;
+    private final CostAllocationEngineService engineService;
+    private final CostReportingService reportingService;
+
+    public CostAllocationController(
+            CostCenterService costCenterService,
+            AllocationRuleService ruleService,
+            CostAllocationEngineService engineService,
+            CostReportingService reportingService
+<span class="fc" id="L61">    ) {</span>
+<span class="fc" id="L62">        this.costCenterService = costCenterService;</span>
+<span class="fc" id="L63">        this.ruleService = ruleService;</span>
+<span class="fc" id="L64">        this.engineService = engineService;</span>
+<span class="fc" id="L65">        this.reportingService = reportingService;</span>
+<span class="fc" id="L66">    }</span>
+
+    @PostMapping(&quot;/centers&quot;)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = &quot;Create a business unit cost center with monthly budget&quot;)
+    public CostCenterResponse createCostCenter(@Valid @RequestBody CreateCostCenterRequest request) {
+<span class="fc" id="L72">        return costCenterService.create(request);</span>
+    }
+
+    @GetMapping(&quot;/centers&quot;)
+    @Operation(summary = &quot;List all registered cost centers&quot;)
+    public List&lt;CostCenterResponse&gt; listCostCenters() {
+<span class="fc" id="L78">        return costCenterService.listAll();</span>
+    }
+
+    @GetMapping(&quot;/centers/{code}&quot;)
+    @Operation(summary = &quot;Get a cost center by code&quot;)
+    public CostCenterResponse getCostCenter(@PathVariable String code) {
+<span class="nc" id="L84">        return costCenterService.getByCode(code);</span>
+    }
+
+    @PostMapping(&quot;/rules&quot;)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = &quot;Create a smart tagging, pattern, or shared-split allocation rule&quot;)
+    public AllocationRuleResponse createRule(@Valid @RequestBody CreateAllocationRuleRequest request) {
+<span class="fc" id="L91">        return ruleService.create(request);</span>
+    }
+
+    @GetMapping(&quot;/rules&quot;)
+    @Operation(summary = &quot;List all allocation rules ordered by priority&quot;)
+    public List&lt;AllocationRuleResponse&gt; listRules() {
+<span class="nc" id="L97">        return ruleService.listAll();</span>
+    }
+
+    @PutMapping(&quot;/rules/{id}/toggle&quot;)
+    @Operation(summary = &quot;Enable or disable an allocation rule&quot;)
+    public AllocationRuleResponse toggleRule(@PathVariable Long id, @RequestParam boolean active) {
+<span class="fc" id="L103">        return ruleService.setActive(id, active);</span>
+    }
+
+    @PostMapping(&quot;/records&quot;)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = &quot;Ingest and allocate a single cloud cost record idempotently&quot;)
+    public IngestCostResultResponse ingestSingle(@Valid @RequestBody IngestCostRecordRequest request) {
+<span class="fc" id="L110">        return engineService.ingestAndAllocate(List.of(request));</span>
+    }
+
+    @PostMapping(&quot;/records/batch&quot;)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = &quot;Ingest and allocate a batch of cloud cost records idempotently&quot;)
+    public IngestCostResultResponse ingestBatch(@Valid @RequestBody BatchIngestRequest request) {
+<span class="fc" id="L117">        return engineService.ingestAndAllocate(request.records());</span>
+    }
+
+    @PostMapping(&quot;/reallocate&quot;)
+    @Operation(summary = &quot;Re-evaluate existing cost records against updated rules&quot;)
+    public ReallocateResponse reallocate(@RequestParam(defaultValue = &quot;true&quot;) boolean onlyUnallocated) {
+<span class="fc" id="L123">        return engineService.reallocate(onlyUnallocated);</span>
+    }
+
+    @GetMapping(&quot;/allocations&quot;)
+    @Operation(summary = &quot;Query imputed cost allocations with optional filters&quot;)
+    public List&lt;CostAllocationLineResponse&gt; queryAllocations(
+            @RequestParam(required = false) String team,
+            @RequestParam(required = false) String product,
+            @RequestParam(required = false) String environment,
+            @RequestParam(required = false) String costCenterCode,
+            @RequestParam(required = false) CloudProviderType provider,
+            @RequestParam(required = false) Instant periodStart,
+            @RequestParam(required = false) Instant periodEnd
+    ) {
+<span class="fc" id="L137">        return reportingService.queryAllocations(</span>
+                team, product, environment, costCenterCode, provider, periodStart, periodEnd
+        );
+    }
+
+    @GetMapping(&quot;/summary&quot;)
+    @Operation(summary = &quot;Get aggregated spend breakdown by team, product, environment, cost center, or provider&quot;)
+    public CostSummaryResponse getSummary(
+            @RequestParam(defaultValue = &quot;TEAM&quot;) GroupByDimension groupBy,
+            @RequestParam(required = false) Instant periodStart,
+            @RequestParam(required = false) Instant periodEnd
+    ) {
+<span class="fc" id="L149">        return reportingService.getSummary(groupBy, periodStart, periodEnd);</span>
+    }
+
+    @GetMapping(&quot;/compliance&quot;)
+    @Operation(summary = &quot;Get minimal tag policy compliance report (team and environment)&quot;)
+    public TagComplianceResponse getTagCompliance() {
+<span class="fc" id="L155">        return reportingService.getComplianceReport();</span>
+    }
+
+    @GetMapping(&quot;/trends&quot;)
+    @Operation(summary = &quot;Get daily or monthly spend trend feed&quot;)
+    public SpendTrendResponse getTrends(
+            @RequestParam(defaultValue = &quot;DAILY&quot;) TrendGranularity granularity,
+            @RequestParam(required = false) String team,
+            @RequestParam(required = false) String product,
+            @RequestParam(required = false) String environment,
+            @RequestParam(required = false) String costCenterCode,
+            @RequestParam(required = false) CloudProviderType provider,
+            @RequestParam(required = false) Instant periodStart,
+            @RequestParam(required = false) Instant periodEnd
+    ) {
+<span class="fc" id="L170">        return reportingService.getTrends(</span>
+                granularity, team, product, environment, costCenterCode, provider, periodStart, periodEnd
+        );
+    }
+
+    @GetMapping(&quot;/reports/export&quot;)
+    @Operation(summary = &quot;Export cost allocation and compliance report feed in JSON or CSV format&quot;)
+    public ResponseEntity&lt;byte[]&gt; exportReport(
+            @RequestParam(defaultValue = &quot;JSON&quot;) ReportFormat format,
+            @RequestParam(required = false) String team,
+            @RequestParam(required = false) String product,
+            @RequestParam(required = false) String environment,
+            @RequestParam(required = false) String costCenterCode,
+            @RequestParam(required = false) CloudProviderType provider,
+            @RequestParam(required = false) Instant periodStart,
+            @RequestParam(required = false) Instant periodEnd
+    ) {
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        if (format == ReportFormat.CSV) {</span>
+<span class="fc" id="L188">            byte[] csv = reportingService.exportCsv(</span>
+                    team, product, environment, costCenterCode, provider, periodStart, periodEnd
+            );
+<span class="fc" id="L191">            return ResponseEntity.ok()</span>
+<span class="fc" id="L192">                    .header(HttpHeaders.CONTENT_DISPOSITION, &quot;attachment; filename=\&quot;cost-allocation-report.csv\&quot;&quot;)</span>
+<span class="fc" id="L193">                    .contentType(MediaType.parseMediaType(&quot;text/csv; charset=UTF-8&quot;))</span>
+<span class="fc" id="L194">                    .body(csv);</span>
+        }
+
+<span class="fc" id="L197">        byte[] json = reportingService.exportJson(</span>
+                team, product, environment, costCenterCode, provider, periodStart, periodEnd
+        );
+<span class="fc" id="L200">        return ResponseEntity.ok()</span>
+<span class="fc" id="L201">                .header(HttpHeaders.CONTENT_DISPOSITION, &quot;attachment; filename=\&quot;cost-allocation-report.json\&quot;&quot;)</span>
+<span class="fc" id="L202">                .contentType(MediaType.APPLICATION_JSON)</span>
+<span class="fc" id="L203">                .body(json);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

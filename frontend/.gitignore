@@ -1,0 +1,6 @@
+/dist/
+/out-tsc/
+/.angular/
+/node_modules/
+/.env
+*.tsbuildinfo

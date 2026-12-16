@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GlobalExceptionHandler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cost-allocation-service</a> &gt; <a href="index.source.html" class="el_package">com.cloudoptima.cost.api</a> &gt; <span class="el_source">GlobalExceptionHandler.java</span></div><h1>GlobalExceptionHandler.java</h1><pre class="source lang-java linenums">package com.cloudoptima.cost.api;
+
+import com.cloudoptima.cost.api.ApiDtos.ApiErrorResponse;
+import com.cloudoptima.cost.service.DuplicateResourceException;
+import com.cloudoptima.cost.service.ResourceNotFoundException;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.time.Instant;
+import java.util.stream.Collectors;
+
+/**
+ * Translates domain and validation exceptions into structured HTTP error responses.
+ */
+@RestControllerAdvice
+<span class="fc" id="L20">public class GlobalExceptionHandler {</span>
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity&lt;ApiErrorResponse&gt; handleNotFound(
+            ResourceNotFoundException ex,
+            HttpServletRequest request
+    ) {
+<span class="fc" id="L27">        return build(HttpStatus.NOT_FOUND, ex.getMessage(), request.getRequestURI());</span>
+    }
+
+    @ExceptionHandler(DuplicateResourceException.class)
+    public ResponseEntity&lt;ApiErrorResponse&gt; handleDuplicate(
+            DuplicateResourceException ex,
+            HttpServletRequest request
+    ) {
+<span class="fc" id="L35">        return build(HttpStatus.CONFLICT, ex.getMessage(), request.getRequestURI());</span>
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity&lt;ApiErrorResponse&gt; handleBadRequest(
+            IllegalArgumentException ex,
+            HttpServletRequest request
+    ) {
+<span class="fc" id="L43">        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), request.getRequestURI());</span>
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity&lt;ApiErrorResponse&gt; handleValidation(
+            MethodArgumentNotValidException ex,
+            HttpServletRequest request
+    ) {
+<span class="nc" id="L51">        String details = ex.getBindingResult().getFieldErrors().stream()</span>
+<span class="nc" id="L52">                .map(err -&gt; err.getField() + &quot;: &quot; + err.getDefaultMessage())</span>
+<span class="nc" id="L53">                .collect(Collectors.joining(&quot;; &quot;));</span>
+<span class="nc" id="L54">        return build(HttpStatus.BAD_REQUEST, details, request.getRequestURI());</span>
+    }
+
+    private ResponseEntity&lt;ApiErrorResponse&gt; build(HttpStatus status, String message, String path) {
+<span class="fc" id="L58">        ApiErrorResponse body = new ApiErrorResponse(</span>
+<span class="fc" id="L59">                Instant.now(),</span>
+<span class="fc" id="L60">                status.value(),</span>
+<span class="fc" id="L61">                status.getReasonPhrase(),</span>
+                message,
+                path
+        );
+<span class="fc" id="L65">        return ResponseEntity.status(status).body(body);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

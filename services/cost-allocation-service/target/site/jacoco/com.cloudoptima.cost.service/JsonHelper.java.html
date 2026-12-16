@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JsonHelper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cost-allocation-service</a> &gt; <a href="index.source.html" class="el_package">com.cloudoptima.cost.service</a> &gt; <span class="el_source">JsonHelper.java</span></div><h1>JsonHelper.java</h1><pre class="source lang-java linenums">package com.cloudoptima.cost.service;
+
+import com.cloudoptima.cost.model.SplitShare;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.stereotype.Component;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Shared JSON serialization/deserialization helper for tag maps and shared split configs.
+ */
+@Component
+public class JsonHelper {
+
+<span class="fc" id="L19">    private static final TypeReference&lt;Map&lt;String, String&gt;&gt; MAP_TYPE = new TypeReference&lt;&gt;() {};</span>
+<span class="fc" id="L20">    private static final TypeReference&lt;List&lt;SplitShare&gt;&gt; SPLIT_LIST_TYPE = new TypeReference&lt;&gt;() {};</span>
+
+    private final ObjectMapper objectMapper;
+
+<span class="fc" id="L24">    public JsonHelper(ObjectMapper objectMapper) {</span>
+<span class="fc" id="L25">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L26">    }</span>
+
+    public String writeJson(Object value) {
+<span class="pc bpc" id="L29" title="1 of 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L30">            return null;</span>
+        }
+        try {
+<span class="fc" id="L33">            return objectMapper.writeValueAsString(value);</span>
+<span class="nc" id="L34">        } catch (JsonProcessingException ex) {</span>
+<span class="nc" id="L35">            throw new IllegalArgumentException(&quot;Failed to serialize JSON payload&quot;, ex);</span>
+        }
+    }
+
+    public Map&lt;String, String&gt; readTagsMap(String json) {
+<span class="pc bpc" id="L40" title="2 of 4 branches missed.">        if (json == null || json.isBlank()) {</span>
+<span class="nc" id="L41">            return Collections.emptyMap();</span>
+        }
+        try {
+<span class="fc" id="L44">            return objectMapper.readValue(json, MAP_TYPE);</span>
+<span class="nc" id="L45">        } catch (JsonProcessingException ex) {</span>
+<span class="nc" id="L46">            throw new IllegalArgumentException(&quot;Failed to deserialize tags JSON&quot;, ex);</span>
+        }
+    }
+
+    public List&lt;SplitShare&gt; readSplitShares(String json) {
+<span class="pc bpc" id="L51" title="1 of 4 branches missed.">        if (json == null || json.isBlank()) {</span>
+<span class="fc" id="L52">            return Collections.emptyList();</span>
+        }
+        try {
+<span class="fc" id="L55">            return objectMapper.readValue(json, SPLIT_LIST_TYPE);</span>
+<span class="nc" id="L56">        } catch (JsonProcessingException ex) {</span>
+<span class="nc" id="L57">            throw new IllegalArgumentException(&quot;Failed to deserialize split allocations JSON&quot;, ex);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

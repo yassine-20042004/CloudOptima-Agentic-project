@@ -27,9 +27,11 @@
     <modules>
         <module>infrastructure/eureka-server</module>
         <module>infrastructure/api-gateway</module>
+        <!-- Uncomment when teammate services are created:
         <module>services/ingestion-service</module>
         <module>services/analytics-service</module>
         <module>services/agent-orchestrator</module>
+        -->
         <module>services/cost-allocation-service</module>
     </modules>
 
