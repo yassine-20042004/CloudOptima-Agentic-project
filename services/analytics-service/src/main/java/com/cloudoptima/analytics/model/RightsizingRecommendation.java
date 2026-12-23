@@ -30,7 +30,9 @@ public class RightsizingRecommendation {
     private Double estimatedMonthlySavings;
     private String riskLevel;
     private Double wasteScore;
+    private Double confidenceScore;
     private Boolean orphanResource;
+    private String orphanCategory;
     private String orphanReason;
     private Instant createdAt;
 }

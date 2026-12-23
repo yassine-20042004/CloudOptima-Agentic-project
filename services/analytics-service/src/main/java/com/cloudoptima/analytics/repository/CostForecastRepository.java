@@ -8,5 +8,5 @@ import java.util.List;
 
 @Repository
 public interface CostForecastRepository extends JpaRepository<CostForecast, Long> {
-    List<CostForecast> findByTeam(String team);
+    List<CostForecast> findByTeamIgnoreCase(String team);
 }

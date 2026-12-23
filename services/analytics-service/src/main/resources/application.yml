@@ -31,6 +31,10 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        max.block.ms: ${KAFKA_MAX_BLOCK_MS:1500}
+        request.timeout.ms: ${KAFKA_REQUEST_TIMEOUT_MS:1500}
+        delivery.timeout.ms: ${KAFKA_DELIVERY_TIMEOUT_MS:3000}
     listener:
       auto-startup: ${KAFKA_AUTO_STARTUP:false}
       missing-topics-fatal: false
@@ -50,9 +54,19 @@ eureka:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
   instance:
     prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
+    hostname: ${EUREKA_INSTANCE_HOST:localhost}
 
 cloudoptima:
+  analytics:
+    seed-enabled: ${ANALYTICS_SEED_ENABLED:true}
+  ml:
+    sidecar:
+      enabled: ${ML_SIDECAR_ENABLED:false}
+      url: ${ML_SIDECAR_URL:http://localhost:8095}
+      timeout-ms: ${ML_SIDECAR_TIMEOUT_MS:800}
   kafka:
+    producer-enabled: ${KAFKA_PRODUCER_ENABLED:false}
     topics:
       billing-normalized: cloudoptima.billing.normalized
       anomalies-detected: cloudoptima.anomalies.detected
