@@ -4,29 +4,47 @@ import com.cloudoptima.ingestion.dto.RawCloudBillingDto;
 import com.cloudoptima.ingestion.model.NormalizedResourceRecord;
 import com.cloudoptima.ingestion.model.ResourceType;
 import com.cloudoptima.ingestion.normalizer.CanonicalDataNormalizer;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @Component
 public class CanonicalDataNormalizerImpl implements CanonicalDataNormalizer {
 
+    private static final Pattern AZURE_NC_FAMILY_PATTERN =
+            Pattern.compile("(?:^|[^a-z0-9])(?:standard_)?nc\\d+");
+
+    private final Clock clock;
+
+    @Autowired
+    public CanonicalDataNormalizerImpl() {
+        this(Clock.systemUTC());
+    }
+
+    public CanonicalDataNormalizerImpl(Clock clock) {
+        this.clock = clock;
+    }
+
     @Override
     public NormalizedResourceRecord normalize(RawCloudBillingDto rawDto) {
         ResourceType mappedType = mapNativeResourceType(rawDto.getNativeServiceType());
-        Instant now = Instant.now();
-        String timeBucket = now.truncatedTo(ChronoUnit.MINUTES).toString();
+        Instant now = Instant.now(clock);
+        String utcYearMonth = YearMonth.from(now.atOffset(ZoneOffset.UTC)).toString();
         String idempotencyKey = buildIdempotencyKey(
                 rawDto.getProvider().name(),
                 rawDto.getExternalResourceId(),
-                rawDto.getCheckpointToken() != null ? rawDto.getCheckpointToken() : timeBucket
+                utcYearMonth
         );
 
         NormalizedResourceRecord record = NormalizedResourceRecord.builder()
@@ -57,7 +75,7 @@ public class CanonicalDataNormalizerImpl implements CanonicalDataNormalizer {
         Map<String, String> tags = rawDto.getRawTags() != null ? rawDto.getRawTags() : Map.of();
         String team = extractTag(tags, "team", "Team", "squad");
         String product = extractTag(tags, "product", "Application", "app", "service");
-        String env = extractTag(tags, "environment", "Environment", "env");
+        String env = extractTag(tags, "environment", "Environment", "env", "Env");
 
         record.setTeamTag(team != null ? team.toLowerCase(Locale.ROOT) : "shared-platform");
         record.setProductTag(product != null ? product.toLowerCase(Locale.ROOT) : "core-infra");
@@ -67,7 +85,7 @@ public class CanonicalDataNormalizerImpl implements CanonicalDataNormalizer {
 
     private ResourceType mapNativeResourceType(String nativeType) {
         String lower = nativeType.toLowerCase(Locale.ROOT);
-        if (lower.contains("p4d") || lower.contains("gpu") || lower.contains("nc")) {
+        if (lower.contains("p4d") || lower.contains("gpu") || AZURE_NC_FAMILY_PATTERN.matcher(lower).find()) {
             return ResourceType.GPU_INSTANCE;
         }
         if (lower.contains("ebs") || lower.contains("disk") || lower.contains("storage")) {

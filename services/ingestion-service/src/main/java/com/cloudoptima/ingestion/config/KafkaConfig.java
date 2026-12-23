@@ -18,6 +18,9 @@ public class KafkaConfig {
     @Value("${cloudoptima.kafka.topics.ingestion-dlq}")
     private String ingestionDlqTopic;
 
+    @Value("${cloudoptima.kafka.topics.ingestion-status:cloudoptima.ingestion.status}")
+    private String ingestionStatusTopic;
+
     @Bean
     public NewTopic billingNormalizedTopic() {
         return TopicBuilder.name(billingNormalizedTopic)
@@ -37,6 +40,14 @@ public class KafkaConfig {
     @Bean
     public NewTopic ingestionDlqTopic() {
         return TopicBuilder.name(ingestionDlqTopic)
+                .partitions(1)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic ingestionStatusTopic() {
+        return TopicBuilder.name(ingestionStatusTopic)
                 .partitions(1)
                 .replicas(1)
                 .build();

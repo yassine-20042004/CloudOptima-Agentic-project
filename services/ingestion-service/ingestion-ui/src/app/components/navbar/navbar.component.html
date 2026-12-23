@@ -1,0 +1,67 @@
+<div class="sidebar-backdrop" [class.open]="menuOpen()" (click)="closeMenu()"></div>
+
+<aside class="sidebar" [class.sidebar-open]="menuOpen()" aria-label="Menu latéral">
+  <a class="brand" routerLink="/dashboard" (click)="closeMenu()">
+    <span class="brand-icon" aria-hidden="true">
+      <svg viewBox="0 0 32 32" fill="none">
+        <path d="M16 3 4 9.5v13L16 29l12-6.5v-13L16 3Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M11 20V12l5 8 5-8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </span>
+    <span class="brand-wordmark">cloud<span>optima</span></span>
+  </a>
+
+  <div class="workspace-label">ESPACE DE TRAVAIL</div>
+  <div class="workspace-switch">
+    <span class="workspace-symbol">I</span>
+    <span class="workspace-name">
+      Ingestion Multi-Cloud
+      <small>Données simulées</small>
+    </span>
+  </div>
+
+  <div class="nav-section-label">PLATEFORME</div>
+  <nav class="nav-list" aria-label="Navigation principale">
+    <a class="nav-link" routerLink="/dashboard" routerLinkActive="active" (click)="closeMenu()">
+      <svg viewBox="0 0 24 24" fill="none">
+        <rect x="3" y="3" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.7"/>
+        <rect x="14" y="3" width="7" height="5" rx="2" stroke="currentColor" stroke-width="1.7"/>
+        <rect x="14" y="11" width="7" height="10" rx="2" stroke="currentColor" stroke-width="1.7"/>
+        <rect x="3" y="14" width="8" height="7" rx="2" stroke="currentColor" stroke-width="1.7"/>
+      </svg>
+      <span>Tableau de bord</span>
+    </a>
+
+    <a class="nav-link" routerLink="/resources" routerLinkActive="active" (click)="closeMenu()">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M4 19V5M4 19h16M8 15l4-4 3 2 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Ressources</span>
+      <span class="nav-badge">SIMULÉ</span>
+    </a>
+
+    <a class="nav-link" routerLink="/history" routerLinkActive="active" (click)="closeMenu()">
+      <svg viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Historique</span>
+    </a>
+  </nav>
+
+  <div class="sidebar-bottom">
+    <div class="sidebar-help">
+      <div class="help-icon">?<span class="help-sparkle">✦</span></div>
+      <strong>Mode simulation</strong>
+      <span>Les collectes AWS et Azure génèrent des métriques réalistes sans compte cloud réel.</span>
+      <a href="http://localhost:8081/api/ingestion/swagger-ui.html" target="_blank" rel="noreferrer">
+        Documentation API <span>↗</span>
+      </a>
+    </div>
+    <div class="user-profile">
+      <span class="avatar">IN</span>
+      <span class="profile-name">Équipe Ingestion<small>FinOps • :8081</small></span>
+      <span class="profile-more">···</span>
+    </div>
+  </div>
+</aside>

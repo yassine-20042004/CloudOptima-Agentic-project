@@ -1,0 +1,313 @@
+<section class="page-heading">
+  <div>
+    <div class="eyebrow"><span class="eyebrow-star">✳</span> COLLECTE MULTI-CLOUD</div>
+    <h1>Ressources <span>collectées.</span></h1>
+    <p class="page-subtitle">Collecte simulée AWS &amp; Azure ({{ currentMonth }}) — 1 fiche la plus récente par ressource.</p>
+  </div>
+
+  <div class="collect-bar" aria-label="Lancer une collecte">
+    <div class="inline-field">
+      <label class="field-label" for="collect-cloud">Cloud</label>
+      <select
+        id="collect-cloud"
+        class="select"
+        [ngModel]="collectProvider()"
+        (ngModelChange)="onProviderChange($event)"
+      >
+        <option value="AWS">AWS</option>
+        <option value="AZURE">Azure</option>
+      </select>
+    </div>
+
+    <div class="inline-field">
+      <label class="field-label" for="collect-account">N° de compte</label>
+      <input
+        id="collect-account"
+        class="input account-input"
+        type="text"
+        placeholder="Ex. aws-prod-101"
+        [ngModel]="accountId()"
+        (ngModelChange)="accountId.set($event)"
+      >
+    </div>
+
+    <button type="button" class="btn btn-primary" [disabled]="collecting()" (click)="triggerCollect()">
+      @if (collecting()) {
+        <span class="spinner"></span>
+        Collecte...
+      } @else {
+        Collecter
+      }
+    </button>
+  </div>
+</section>
+
+@if (error()) {
+  <div class="error-banner" role="alert">
+    <span>{{ error() }}</span>
+    <button type="button" class="btn btn-secondary btn-sm" (click)="loadRecords()">Réessayer</button>
+  </div>
+}
+
+@if (successMessage()) {
+  <div class="toast-banner" role="status">
+    <span>{{ successMessage() }}</span>
+  </div>
+}
+
+<section class="panel panel-flush" aria-label="Tableau des ressources">
+  <div class="panel-header">
+    <div>
+      <div class="section-kicker">INVENTAIRE DU MOIS</div>
+      <h2>Ressources actives ({{ filteredRecords().length }})</h2>
+    </div>
+
+    <button
+      type="button"
+      class="btn btn-secondary"
+      [disabled]="filteredRecords().length === 0"
+      (click)="exportCsv()"
+    >
+      <svg viewBox="0 0 20 20" fill="none">
+        <path d="M10 3v9m0-9L6.5 6.5M10 3l3.5 3.5M4 12v3.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Export CSV
+    </button>
+  </div>
+
+  <div class="controls-bar">
+    <label class="search-field">
+      <svg viewBox="0 0 20 20" fill="none">
+        <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" stroke-width="1.6"/>
+        <path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <input
+        type="search"
+        placeholder="Rechercher par ID, type, région ou équipe..."
+        aria-label="Rechercher une ressource"
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event); resetPage()"
+      >
+    </label>
+
+    <div class="filter-group">
+      <select
+        class="select"
+        aria-label="Filtrer par cloud"
+        [ngModel]="cloudFilter()"
+        (ngModelChange)="cloudFilter.set($event); resetPage()"
+      >
+        <option value="">Tous les clouds</option>
+        <option value="AWS">AWS</option>
+        <option value="AZURE">Azure</option>
+      </select>
+
+      <select
+        class="select"
+        aria-label="Filtrer par équipe"
+        [ngModel]="teamFilter()"
+        (ngModelChange)="teamFilter.set($event); resetPage()"
+      >
+        <option value="">Toutes les équipes</option>
+        @for (team of teams(); track team) {
+          <option [value]="team">{{ team }}</option>
+        }
+      </select>
+
+      <select
+        class="select"
+        aria-label="Filtrer par alerte"
+        [ngModel]="alertFilter()"
+        (ngModelChange)="alertFilter.set($event); resetPage()"
+      >
+        <option value="ALL">Toutes les ressources</option>
+        <option value="LOW_CPU">Peu utilisées (CPU &lt; 10 %)</option>
+        <option value="UNATTACHED">Non attachées</option>
+      </select>
+
+      <select
+        class="select"
+        aria-label="Trier les ressources"
+        [ngModel]="sortBy()"
+        (ngModelChange)="sortBy.set($event); resetPage()"
+      >
+        <option value="cost-desc">Coût décroissant</option>
+        <option value="cost-asc">Coût croissant</option>
+        <option value="cpu-asc">CPU croissant</option>
+        <option value="name-asc">Nom (A → Z)</option>
+      </select>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="state-box">
+      <span class="spinner spinner-lg"></span>
+      <p>Chargement des ressources...</p>
+    </div>
+  } @else if (filteredRecords().length === 0) {
+    <div class="state-box">
+      <strong>{{ records().length === 0 ? 'Aucune ressource pour le mois en cours' : 'Aucun résultat pour ces filtres' }}</strong>
+      <p>{{ records().length === 0 ? 'Lancez une collecte AWS ou Azure avec le bouton Collecter.' : 'Modifiez votre recherche ou réinitialisez les filtres.' }}</p>
+      @if (records().length === 0) {
+        <button type="button" class="btn btn-primary" [disabled]="collecting()" (click)="triggerCollect()">Collecter maintenant</button>
+      } @else {
+        <button type="button" class="btn btn-secondary" (click)="clearFilters()">Réinitialiser les filtres</button>
+      }
+    </div>
+  } @else {
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Ressource</th>
+            <th>Cloud</th>
+            <th>Équipe &amp; Environnement</th>
+            <th>Région</th>
+            <th>Métriques</th>
+            <th class="num">Coût mensuel</th>
+            <th class="num">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of pagedRecords(); track r.id) {
+            <tr class="clickable-row" (click)="openDetail(r)">
+              <td>
+                <div class="resource-cell">
+                  <span class="resource-mark" [class.azure-mark]="r.provider === 'AZURE'">
+                    {{ r.provider === 'AZURE' ? 'A' : '⌘' }}
+                  </span>
+                  <div>
+                    <div class="res-badges-row">
+                      <span class="res-id" [title]="r.externalResourceId">{{ shortId(r.externalResourceId) }}</span>
+                      @if (isLowCpu(r)) {
+                        <span class="compliance-pill pill-warning" title="Serveur, GPU ou base de données avec CPU inférieur à 10 %"><span></span>Peu utilisé</span>
+                      }
+                      @if (isUnattached(r)) {
+                        <span class="compliance-pill pill-danger" title="Disque ou adresse IP non attaché"><span></span>Non attaché</span>
+                      }
+                    </div>
+                    <div class="res-sub">{{ translateType(r.resourceType) }} • {{ translateState(r.resourceState) }}</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span class="provider-label">
+                  <span class="provider-dot" [class.azure-dot]="r.provider === 'AZURE'"></span>
+                  {{ r.provider === 'AZURE' ? 'Azure' : 'AWS' }}
+                </span>
+              </td>
+              <td>
+                <span class="team-label">{{ r.teamTag || 'non-assigné' }}</span>
+                <span class="compliance-pill pill-neutral env-pill">{{ translateEnv(r.environmentTag) }}</span>
+                <div class="res-sub">{{ r.productTag || '—' }} • {{ translateOwner(r.owner) }}</div>
+              </td>
+              <td>{{ r.region || '—' }}</td>
+              <td>
+                <div>{{ metricsSummary(r) }}</div>
+                <div class="res-sub">{{ metricsSub(r) }}</div>
+              </td>
+              <td class="num"><span class="table-amount">{{ formatMoney(r.billingAmount, r.currency) }}</span></td>
+              <td class="num">
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  (click)="openDetail(r); $event.stopPropagation()"
+                >
+                  Détail
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  <div class="panel-footer">
+    <div class="pagination-meta">
+      <span>Affichage : <strong>{{ rangeLabel() }}</strong></span>
+      <select
+        class="select page-size-select"
+        aria-label="Ressources par page"
+        [ngModel]="pageSize()"
+        (ngModelChange)="onPageSizeChange($event)"
+      >
+        <option [value]="5">5 / page</option>
+        <option [value]="10">10 / page</option>
+        <option [value]="25">25 / page</option>
+      </select>
+    </div>
+
+    <div class="pagination-buttons">
+      <button type="button" class="btn btn-secondary btn-sm" [disabled]="safePageIndex() === 0" (click)="previousPage()">
+        Précédent
+      </button>
+      <span>Page {{ safePageIndex() + 1 }} / {{ totalPages() }}</span>
+      <button type="button" class="btn btn-secondary btn-sm" [disabled]="safePageIndex() >= totalPages() - 1" (click)="nextPage()">
+        Suivant
+      </button>
+    </div>
+  </div>
+</section>
+
+@if (detailOpen()) {
+  <div class="drawer-backdrop" (click)="closeDetail()">
+    <aside class="detail-drawer" role="dialog" aria-modal="true" aria-label="Détail de la ressource" (click)="$event.stopPropagation()">
+      <div class="drawer-head">
+        <div>
+          <div class="section-kicker">INSPECTION</div>
+          <h2>Détail de la ressource</h2>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="closeDetail()">Fermer</button>
+      </div>
+
+      <div class="drawer-body">
+        @if (detailLoading()) {
+          <div class="state-box">
+            <span class="spinner spinner-lg"></span>
+            <p>Chargement du détail...</p>
+          </div>
+        } @else if (detailError()) {
+          <div class="error-banner" role="alert">
+            <span>{{ detailError() }}</span>
+          </div>
+        } @else if (selectedRecord(); as rec) {
+          <div class="detail-hero">
+            <div class="res-badges-row">
+              <span class="provider-label">
+                <span class="provider-dot" [class.azure-dot]="rec.provider === 'AZURE'"></span>
+                {{ rec.provider === 'AZURE' ? 'Azure' : 'AWS' }}
+              </span>
+              @if (isLowCpu(rec)) {
+                <span class="compliance-pill pill-warning"><span></span>Peu utilisé</span>
+              }
+              @if (isUnattached(rec)) {
+                <span class="compliance-pill pill-danger"><span></span>Non attaché</span>
+              }
+            </div>
+            <div class="detail-id">{{ rec.externalResourceId }}</div>
+            <div class="detail-cost">{{ formatMoney(rec.billingAmount, rec.currency) }} <small>/ mois</small></div>
+          </div>
+
+          <dl class="detail-grid">
+            <div><dt>Type</dt><dd>{{ translateType(rec.resourceType) }}</dd></div>
+            <div><dt>État</dt><dd>{{ translateState(rec.resourceState) }}</dd></div>
+            <div><dt>Région</dt><dd>{{ rec.region || '—' }}</dd></div>
+            <div><dt>Attachée</dt><dd>{{ rec.attached ? 'Oui' : 'Non' }}</dd></div>
+            <div><dt>Équipe</dt><dd>{{ rec.teamTag || 'non-assigné' }}</dd></div>
+            <div><dt>Environnement</dt><dd>{{ translateEnv(rec.environmentTag) }}</dd></div>
+            <div><dt>Produit</dt><dd>{{ rec.productTag || '—' }}</dd></div>
+            <div><dt>Propriétaire</dt><dd>{{ translateOwner(rec.owner) }}</dd></div>
+            <div><dt>CPU</dt><dd>{{ isCpuTracked(rec.resourceType) ? (rec.cpuUtilization.toFixed(1) + ' %') : 'N/A' }}</dd></div>
+            <div><dt>Mémoire (RAM)</dt><dd>{{ isCpuTracked(rec.resourceType) ? (rec.memoryUtilization.toFixed(1) + ' %') : 'N/A' }}</dd></div>
+            <div><dt>Stockage</dt><dd>{{ rec.storageGb.toFixed(0) }} Go</dd></div>
+            <div><dt>Usage</dt><dd>{{ rec.usageQuantity.toFixed(0) }} {{ translateUnit(rec.usageUnit) }}</dd></div>
+            <div class="full"><dt>Dernière collecte</dt><dd>{{ formatDate(rec.collectedAt) }}</dd></div>
+            <div class="full"><dt>Token checkpoint</dt><dd class="mono">{{ rec.checkpointToken || '—' }}</dd></div>
+            <div class="full"><dt>Clé d'idempotence (SHA-256)</dt><dd class="mono">{{ rec.idempotencyKey }}</dd></div>
+          </dl>
+        }
+      </div>
+    </aside>
+  </div>
+}

@@ -1,0 +1,18 @@
+.summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.filter-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.error-col {
+  color: var(--coral-text);
+  max-width: 360px;
+  word-break: break-word;
+}

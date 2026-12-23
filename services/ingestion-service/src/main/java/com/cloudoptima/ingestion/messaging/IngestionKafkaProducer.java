@@ -1,5 +1,6 @@
 package com.cloudoptima.ingestion.messaging;
 
+import com.cloudoptima.ingestion.dto.IngestionStatusEvent;
 import com.cloudoptima.ingestion.dto.NormalizedCostEvent;
 
 /**
@@ -8,4 +9,6 @@ import com.cloudoptima.ingestion.dto.NormalizedCostEvent;
 public interface IngestionKafkaProducer {
 
     void publishNormalizedCostEvent(NormalizedCostEvent event);
+
+    void publishIngestionStatus(IngestionStatusEvent event);
 }

@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudOptima – Ingestion Multi-Cloud</title>
+    <style>
+        :root {
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --surface-subtle: #f1f5f9;
+            --border: #e2e8f0;
+            --text: #0f172a;
+            --muted: #64748b;
+            --primary: #0f766e;
+            --primary-hover: #115e59;
+            --aws-bg: #fff7ed;
+            --aws-text: #c2410c;
+            --aws-border: #fed7aa;
+            --azure-bg: #eff6ff;
+            --azure-text: #1d4ed8;
+            --azure-border: #bfdbfe;
+            --sim-bg: #fefce8;
+            --sim-text: #854d0e;
+            --sim-border: #fde047;
+            --warn-bg: #fffbeb;
+            --warn-text: #b45309;
+            --warn-border: #fde68a;
+            --detach-bg: #fef2f2;
+            --detach-text: #b91c1c;
+            --detach-border: #fecaca;
+            --err-bg: #fef2f2;
+            --err-text: #991b1b;
+            --err-border: #fecaca;
+            --ok-bg: #ecfdf5;
+            --ok-text: #065f46;
+            --ok-border: #a7f3d0;
+            --radius: 12px;
+            --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+        }
+
+        .container {
+            max-width: 1220px;
+            margin: 0 auto;
+            padding: 24px 20px 48px;
+        }
+
+        .topbar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 14px;
+        }
+
+        .brand {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .brand-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+
+        .subtitle {
+            margin: 0;
+            font-size: 0.9rem;
+            color: var(--muted);
+        }
+
+        .sim-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: var(--sim-bg);
+            color: var(--sim-text);
+            border: 1px solid var(--sim-border);
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+
+        .sim-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #eab308;
+        }
+
+        .collect-bar, .auto-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 12px 14px;
+            box-shadow: var(--shadow);
+        }
+
+        .auto-bar {
+            justify-content: space-between;
+            margin-bottom: 18px;
+        }
+
+        .auto-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .field-inline {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        label {
+            font-size: 0.82rem;
+            color: var(--muted);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .checkbox-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.88rem;
+            color: var(--text);
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .checkbox-label input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--primary);
+            cursor: pointer;
+        }
+
+        select, input[type="text"], input[type="search"], input[type="number"] {
+            font: inherit;
+            font-size: 0.9rem;
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--surface);
+            color: var(--text);
+            outline: none;
+            transition: border-color 0.15s;
+        }
+
+        input[type="number"] {
+            width: 82px;
+        }
+
+        select:focus, input:focus {
+            border-color: var(--primary);
+        }
+
+        button {
+            font: inherit;
+            font-size: 0.9rem;
+            font-weight: 600;
+            border-radius: 8px;
+            padding: 8px 16px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: background 0.15s, opacity 0.15s;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: #ffffff;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: var(--primary-hover);
+        }
+
+        .btn-secondary {
+            background: var(--surface);
+            color: var(--text);
+            border-color: var(--border);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: var(--surface-subtle);
+        }
+
+        .auto-status {
+            font-size: 0.83rem;
+            color: var(--muted);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #94a3b8;
+        }
+
+        .status-dot.active {
+            background: #10b981;
+        }
+
+        .banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 16px;
+            border-radius: var(--radius);
+            margin-bottom: 18px;
+            font-size: 0.9rem;
+        }
+
+        .banner.visible {
+            display: flex;
+            flex-wrap: wrap;
+        }
+
+        .banner-error {
+            background: var(--err-bg);
+            color: var(--err-text);
+            border: 1px solid var(--err-border);
+        }
+
+        .banner-ok {
+            background: var(--ok-bg);
+            color: var(--ok-text);
+            border: 1px solid var(--ok-border);
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+            margin-bottom: 22px;
+        }
+
+        .kpi-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 18px 20px;
+            box-shadow: var(--shadow);
+        }
+
+        .kpi-label {
+            font-size: 0.78rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--muted);
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .kpi-value {
+            font-size: 1.75rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text);
+        }
+
+        .kpi-note {
+            margin-top: 6px;
+            font-size: 0.82rem;
+            color: var(--muted);
+        }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        .panel-header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .panel-title {
+            margin: 0;
+            font-size: 1.05rem;
+            font-weight: 700;
+        }
+
+        .filters {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            flex: 1 1 620px;
+            justify-content: flex-end;
+        }
+
+        .filters input[type="search"] {
+            flex: 1 1 340px;
+            min-width: 340px;
+            max-width: 440px;
+        }
+
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+        }
+
+        thead th {
+            text-align: left;
+            padding: 12px 16px;
+            background: var(--surface-subtle);
+            color: var(--muted);
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        .th-sort-btn {
+            background: transparent;
+            border: none;
+            padding: 0;
+            color: var(--muted);
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .th-sort-btn:hover {
+            color: var(--text);
+        }
+
+        tbody td {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            vertical-align: middle;
+        }
+
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        tbody tr:hover {
+            background: #f8fafc;
+        }
+
+        .res-top {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .res-id {
+            font-weight: 600;
+            color: var(--text);
+            word-break: break-all;
+        }
+
+        .res-sub {
+            font-size: 0.78rem;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+
+        .pill {
+            display: inline-block;
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 600;
+            border: 1px solid transparent;
+            white-space: nowrap;
+        }
+
+        .pill-aws {
+            background: var(--aws-bg);
+            color: var(--aws-text);
+            border-color: var(--aws-border);
+        }
+
+        .pill-azure {
+            background: var(--azure-bg);
+            color: var(--azure-text);
+            border-color: var(--azure-border);
+        }
+
+        .pill-env {
+            background: var(--surface-subtle);
+            color: var(--muted);
+            border-color: var(--border);
+            margin-left: 4px;
+        }
+
+        .pill-idle {
+            background: var(--warn-bg);
+            color: var(--warn-text);
+            border-color: var(--warn-border);
+        }
+
+        .pill-unattached {
+            background: var(--detach-bg);
+            color: var(--detach-text);
+            border-color: var(--detach-border);
+        }
+
+        .pill-success {
+            background: var(--ok-bg);
+            color: var(--ok-text);
+            border-color: var(--ok-border);
+        }
+
+        .pill-failed {
+            background: var(--err-bg);
+            color: var(--err-text);
+            border-color: var(--err-border);
+        }
+
+        .error-cell {
+            color: var(--err-text);
+            max-width: 320px;
+            word-break: break-word;
+        }
+
+        .cost-cell {
+            font-weight: 700;
+            white-space: nowrap;
+            text-align: right;
+        }
+
+        th.num {
+            text-align: right;
+        }
+
+        .state-box {
+            padding: 40px 20px;
+            text-align: center;
+            color: var(--muted);
+        }
+
+        .state-box strong {
+            display: block;
+            color: var(--text);
+            margin-bottom: 6px;
+            font-size: 1rem;
+        }
+
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid currentColor;
+            border-right-color: transparent;
+            border-radius: 50%;
+            display: inline-block;
+            animation: spin 0.7s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .panel-footer {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 20px;
+            background: var(--surface-subtle);
+            border-top: 1px solid var(--border);
+            font-size: 0.82rem;
+            color: var(--muted);
+        }
+
+        @media (max-width: 860px) {
+            .kpi-grid {
+                grid-template-columns: 1fr;
+            }
+            .collect-bar, .auto-bar {
+                width: 100%;
+            }
+            .collect-bar .field-inline, .collect-bar button {
+                flex: 1 1 140px;
+            }
+            .collect-bar input[type="text"], .collect-bar select {
+                width: 100%;
+            }
+            .filters {
+                width: 100%;
+                justify-content: stretch;
+            }
+            .filters input[type="search"] {
+                flex: 1 1 100%;
+                min-width: 100%;
+                max-width: none;
+            }
+            .filters select {
+                flex: 1 1 140px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-row">
+                <h1>Ingestion Multi-Cloud</h1>
+                <span class="sim-badge" title="Aucun compte cloud réel n'est interrogé">
+                    <span class="sim-dot"></span> Données simulées
+                </span>
+            </div>
+            <p class="subtitle">Collecte mensuelle normalisée AWS &amp; Azure — 1 fiche la plus récente par ressource pour le mois en cours (UTC)</p>
+        </div>
+
+        <div class="collect-bar" aria-label="Lancer une collecte manuelle">
+            <div class="field-inline">
+                <label for="provider-select">Cloud</label>
+                <select id="provider-select">
+                    <option value="AWS">AWS</option>
+                    <option value="AZURE">Azure</option>
+                </select>
+            </div>
+            <div class="field-inline">
+                <label for="account-input">N° de compte</label>
+                <input id="account-input" type="text" value="aws-prod-101" placeholder="Ex. aws-prod-101" aria-label="N° de compte">
+            </div>
+            <button id="collect-btn" class="btn-primary" type="button">
+                Collecter
+            </button>
+            <button id="refresh-btn" class="btn-secondary" type="button" title="Rafraîchir les données">
+                Actualiser
+            </button>
+        </div>
+    </header>
+
+    <section class="auto-bar" aria-label="Collecte automatique">
+        <div class="auto-controls">
+            <label class="checkbox-label" for="auto-enabled">
+                <input id="auto-enabled" type="checkbox">
+                Collecte automatique
+            </label>
+            <div class="field-inline">
+                <label for="auto-interval">Intervalle (min, min. 1)</label>
+                <input id="auto-interval" type="number" min="1" step="1" value="5">
+            </div>
+            <button id="auto-save-btn" class="btn-secondary" type="button">Enregistrer</button>
+        </div>
+        <div class="auto-status">
+            <span id="auto-dot" class="status-dot"></span>
+            <span id="auto-status-text">Collecte automatique désactivée</span>
+        </div>
+    </section>
+
+    <div id="error-banner" class="banner banner-error" role="alert">
+        <span id="error-message"></span>
+        <button id="retry-btn" class="btn-secondary" type="button">Réessayer</button>
+    </div>
+
+    <div id="success-banner" class="banner banner-ok" role="status">
+        <span id="success-message"></span>
+    </div>
+
+    <section class="kpi-grid" aria-label="Indicateurs du mois en cours">
+        <article class="kpi-card">
+            <div class="kpi-label">Coût total du mois</div>
+            <div id="kpi-cost" class="kpi-value">—</div>
+            <div id="kpi-month-note" class="kpi-note">Mois UTC en cours</div>
+        </article>
+        <article class="kpi-card">
+            <div class="kpi-label">Nombre de ressources</div>
+            <div id="kpi-count" class="kpi-value">—</div>
+            <div id="kpi-split-note" class="kpi-note">1 fiche la plus récente par ressource</div>
+        </article>
+        <article class="kpi-card">
+            <div class="kpi-label">Dernière collecte</div>
+            <div id="kpi-last" class="kpi-value" style="font-size: 1.25rem; padding-top: 6px;">—</div>
+            <div id="kpi-last-note" class="kpi-note">Horodatage le plus récent</div>
+        </article>
+    </section>
+
+    <section class="panel" aria-label="Ressources collectées">
+        <div class="panel-header">
+            <h2 class="panel-title">Ressources du mois en cours</h2>
+            <div class="filters">
+                <input id="search-input" type="search" placeholder="Rechercher par ID, type, région ou équipe..." aria-label="Rechercher une ressource">
+                <select id="cloud-filter" aria-label="Filtrer par cloud">
+                    <option value="">Tous les clouds</option>
+                    <option value="AWS">AWS</option>
+                    <option value="AZURE">Azure</option>
+                </select>
+                <select id="team-filter" aria-label="Filtrer par équipe">
+                    <option value="">Toutes les équipes</option>
+                </select>
+                <select id="sort-select" aria-label="Trier par coût">
+                    <option value="desc">Coût décroissant</option>
+                    <option value="asc">Coût croissant</option>
+                </select>
+            </div>
+        </div>
+
+        <div id="loading-state" class="state-box" style="display: none;">
+            <span class="spinner"></span>
+            <p style="margin-top: 10px;">Chargement des ressources collectées...</p>
+        </div>
+
+        <div id="empty-state" class="state-box" style="display: none;">
+            <strong id="empty-title">Aucune ressource pour le mois en cours</strong>
+            <p id="empty-subtitle">Lancez une collecte simulée AWS ou Azure pour alimenter le tableau.</p>
+            <button id="empty-collect-btn" class="btn-primary" type="button">Collecter maintenant</button>
+        </div>
+
+        <div id="table-wrap" class="table-wrap" style="display: none;">
+            <table>
+                <thead>
+                <tr>
+                    <th>Ressource</th>
+                    <th>Cloud</th>
+                    <th>Équipe &amp; Environnement</th>
+                    <th>Région</th>
+                    <th>Métriques</th>
+                    <th class="num">
+                        <button id="th-cost-sort" class="th-sort-btn" type="button" title="Trier par coût">
+                            Coût mensuel <span id="sort-arrow">↓</span>
+                        </button>
+                    </th>
+                </tr>
+                </thead>
+                <tbody id="records-tbody"></tbody>
+            </table>
+        </div>
+
+        <div class="panel-footer">
+            <span id="footer-count">0 ressource affichée</span>
+            <span>Mode : Données simulées • Service d'ingestion (:8081)</span>
+        </div>
+    </section>
+
+    <section class="panel" style="margin-top: 22px;" aria-label="Historique des collectes">
+        <div class="panel-header">
+            <h2 class="panel-title">Historique des collectes</h2>
+            <span id="history-subtitle" class="subtitle">Dernières exécutions enregistrées</span>
+        </div>
+
+        <div id="history-empty-state" class="state-box" style="display: none;">
+            <strong>Aucune collecte enregistrée pour le moment</strong>
+            <p>Chaque collecte AWS ou Azure (réussie ou en échec) apparaîtra ici.</p>
+        </div>
+
+        <div id="history-table-wrap" class="table-wrap" style="display: none;">
+            <table>
+                <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Cloud</th>
+                    <th>N° de compte</th>
+                    <th class="num">Ressources</th>
+                    <th>Statut</th>
+                    <th>Erreur</th>
+                </tr>
+                </thead>
+                <tbody id="history-tbody"></tbody>
+            </table>
+        </div>
+
+        <div class="panel-footer">
+            <span id="history-footer-count">0 collecte enregistrée</span>
+            <span>Topic Kafka : cloudoptima.ingestion.status</span>
+        </div>
+    </section>
+</div>
+
+<script>
+    const TYPE_LABELS = {
+        COMPUTE_VM: 'Serveur / VM',
+        GPU_INSTANCE: 'Instance GPU',
+        STORAGE_DISK: 'Disque de stockage',
+        DATABASE: 'Base de données',
+        KUBERNETES_NODE: 'Nœud Kubernetes',
+        ELASTIC_IP: 'Adresse IP publique',
+        SNAPSHOT: 'Instantané disque'
+    };
+
+    const STATE_LABELS = {
+        running: 'En cours',
+        available: 'Disponible',
+        deallocated: 'Désallouée',
+        stopped: 'Arrêtée',
+        unattached: 'Détaché',
+        unassociated: 'Non associée',
+        online: 'En ligne',
+        unknown: 'Inconnu'
+    };
+
+    const ENV_LABELS = {
+        prod: 'Production',
+        staging: 'Pré-prod',
+        dev: 'Développement',
+        unknown: 'Non défini'
+    };
+
+    const UNIT_LABELS = {
+        Hours: 'heures',
+        'GB-Mo': 'Go-mois',
+        Units: 'unités'
+    };
+
+    const NON_CPU_TYPES = new Set(['STORAGE_DISK', 'SNAPSHOT', 'ELASTIC_IP']);
+
+    const state = {
+        allCurrentMonthRecords: [],
+        collectionHistory: [],
+        lastCollectionAt: null,
+        loading: false,
+        collecting: false,
+        sortOrder: 'desc',
+        autoPollTimer: null
+    };
+
+    const el = {
+        providerSelect: document.getElementById('provider-select'),
+        accountInput: document.getElementById('account-input'),
+        collectBtn: document.getElementById('collect-btn'),
+        refreshBtn: document.getElementById('refresh-btn'),
+        autoEnabled: document.getElementById('auto-enabled'),
+        autoInterval: document.getElementById('auto-interval'),
+        autoSaveBtn: document.getElementById('auto-save-btn'),
+        autoDot: document.getElementById('auto-dot'),
+        autoStatusText: document.getElementById('auto-status-text'),
+        errorBanner: document.getElementById('error-banner'),
+        errorMessage: document.getElementById('error-message'),
+        retryBtn: document.getElementById('retry-btn'),
+        successBanner: document.getElementById('success-banner'),
+        successMessage: document.getElementById('success-message'),
+        kpiCost: document.getElementById('kpi-cost'),
+        kpiMonthNote: document.getElementById('kpi-month-note'),
+        kpiCount: document.getElementById('kpi-count'),
+        kpiSplitNote: document.getElementById('kpi-split-note'),
+        kpiLast: document.getElementById('kpi-last'),
+        kpiLastNote: document.getElementById('kpi-last-note'),
+        searchInput: document.getElementById('search-input'),
+        cloudFilter: document.getElementById('cloud-filter'),
+        teamFilter: document.getElementById('team-filter'),
+        sortSelect: document.getElementById('sort-select'),
+        thCostSort: document.getElementById('th-cost-sort'),
+        sortArrow: document.getElementById('sort-arrow'),
+        loadingState: document.getElementById('loading-state'),
+        emptyState: document.getElementById('empty-state'),
+        emptyTitle: document.getElementById('empty-title'),
+        emptySubtitle: document.getElementById('empty-subtitle'),
+        emptyCollectBtn: document.getElementById('empty-collect-btn'),
+        tableWrap: document.getElementById('table-wrap'),
+        tbody: document.getElementById('records-tbody'),
+        footerCount: document.getElementById('footer-count'),
+        historySubtitle: document.getElementById('history-subtitle'),
+        historyEmptyState: document.getElementById('history-empty-state'),
+        historyTableWrap: document.getElementById('history-table-wrap'),
+        historyTbody: document.getElementById('history-tbody'),
+        historyFooterCount: document.getElementById('history-footer-count')
+    };
+
+    function getCurrentUtcMonth() {
+        const now = new Date();
+        return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function toUtcMonth(isoDate) {
+        if (!isoDate) return '';
+        const d = new Date(isoDate);
+        if (Number.isNaN(d.getTime())) return '';
+        return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function deduplicateCurrentMonth(records) {
+        const currentMonth = getCurrentUtcMonth();
+        const latestByResource = new Map();
+
+        for (const rec of records) {
+            if (!rec || !rec.provider || !rec.externalResourceId) continue;
+            if (toUtcMonth(rec.collectedAt) !== currentMonth) continue;
+
+            const key = `${rec.provider}|${rec.externalResourceId}`;
+            const existing = latestByResource.get(key);
+            if (!existing) {
+                latestByResource.set(key, rec);
+            } else {
+                const tNew = Date.parse(rec.collectedAt || 0);
+                const tOld = Date.parse(existing.collectedAt || 0);
+                if (tNew > tOld || (tNew === tOld && (rec.id || 0) >= (existing.id || 0))) {
+                    latestByResource.set(key, rec);
+                }
+            }
+        }
+
+        return Array.from(latestByResource.values());
+    }
+
+    function formatMoney(amount, currency = 'USD') {
+        const value = Number(amount || 0);
+        return new Intl.NumberFormat('fr-FR', {
+            style: 'currency',
+            currency: currency || 'USD',
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        }).format(value);
+    }
+
+    function formatDateTime(iso) {
+        if (!iso) return 'Aucune collecte';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return '—';
+        return new Intl.DateTimeFormat('fr-FR', {
+            dateStyle: 'short',
+            timeStyle: 'medium'
+        }).format(d);
+    }
+
+    function translateType(t) {
+        return TYPE_LABELS[t] || t || 'Ressource';
+    }
+
+    function translateState(s) {
+        const key = String(s || 'unknown').toLowerCase();
+        return STATE_LABELS[key] || s || 'Inconnu';
+    }
+
+    function translateEnv(e) {
+        const key = String(e || 'unknown').toLowerCase();
+        return ENV_LABELS[key] || e || 'Non défini';
+    }
+
+    function translateOwner(o) {
+        if (!o || o === 'unassigned') return 'non assigné';
+        return o;
+    }
+
+    function translateUnit(u) {
+        return UNIT_LABELS[u] || u || '';
+    }
+
+    function shortResourceId(id) {
+        if (!id) return '—';
+        if (id.length <= 42) return id;
+        const parts = id.split('/');
+        return parts[parts.length - 1] || id;
+    }
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function showError(msg) {
+        el.errorMessage.textContent = msg;
+        el.errorBanner.classList.add('visible');
+        el.successBanner.classList.remove('visible');
+    }
+
+    function showSuccess(msg) {
+        el.successMessage.textContent = msg;
+        el.successBanner.classList.add('visible');
+        el.errorBanner.classList.remove('visible');
+    }
+
+    function clearBanners() {
+        el.errorBanner.classList.remove('visible');
+        el.successBanner.classList.remove('visible');
+    }
+
+    function populateTeamFilter(records) {
+        const currentSelection = el.teamFilter.value;
+        const teams = Array.from(new Set(records.map(r => r.teamTag || 'non-assigné'))).sort();
+        el.teamFilter.innerHTML = '<option value="">Toutes les équipes</option>' +
+            teams.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+        if (teams.includes(currentSelection)) {
+            el.teamFilter.value = currentSelection;
+        }
+    }
+
+    function renderKpis() {
+        const records = state.allCurrentMonthRecords;
+        const currentMonth = getCurrentUtcMonth();
+        const totalCost = records.reduce((sum, r) => sum + Number(r.billingAmount || 0), 0);
+        const awsCount = records.filter(r => r.provider === 'AWS').length;
+        const azureCount = records.filter(r => r.provider === 'AZURE').length;
+
+        el.kpiCost.textContent = formatMoney(totalCost, 'USD');
+        el.kpiMonthNote.textContent = `Mois UTC en cours (${currentMonth})`;
+
+        el.kpiCount.textContent = String(records.length);
+        el.kpiSplitNote.textContent = `${awsCount} AWS • ${azureCount} Azure`;
+
+        el.kpiLast.textContent = formatDateTime(state.lastCollectionAt);
+        el.kpiLastNote.textContent = state.lastCollectionAt ? 'Dernière mise à jour enregistrée' : 'Aucune collecte effectuée';
+    }
+
+    function renderTable() {
+        if (state.loading) {
+            el.loadingState.style.display = 'block';
+            el.emptyState.style.display = 'none';
+            el.tableWrap.style.display = 'none';
+            return;
+        }
+
+        el.loadingState.style.display = 'none';
+
+        const query = el.searchInput.value.trim().toLowerCase();
+        const cloud = el.cloudFilter.value;
+        const team = el.teamFilter.value;
+
+        const filtered = state.allCurrentMonthRecords.filter(r => {
+            if (cloud && r.provider !== cloud) return false;
+            if (team && (r.teamTag || 'non-assigné') !== team) return false;
+            if (query) {
+                const hay = [
+                    r.externalResourceId,
+                    r.resourceType,
+                    translateType(r.resourceType),
+                    r.region,
+                    r.teamTag,
+                    r.productTag,
+                    r.owner,
+                    r.provider
+                ].join(' ').toLowerCase();
+                if (!hay.includes(query)) return false;
+            }
+            return true;
+        });
+
+        filtered.sort((a, b) => {
+            const ca = Number(a.billingAmount || 0);
+            const cb = Number(b.billingAmount || 0);
+            return state.sortOrder === 'asc' ? ca - cb : cb - ca;
+        });
+
+        el.sortArrow.textContent = state.sortOrder === 'asc' ? '↑' : '↓';
+        el.footerCount.textContent = `${filtered.length} ressource${filtered.length > 1 ? 's' : ''} affichée${filtered.length > 1 ? 's' : ''} sur ${state.allCurrentMonthRecords.length}`;
+
+        if (filtered.length === 0) {
+            el.tableWrap.style.display = 'none';
+            el.emptyState.style.display = 'block';
+            if (state.allCurrentMonthRecords.length === 0) {
+                el.emptyTitle.textContent = 'Aucune ressource pour le mois en cours';
+                el.emptySubtitle.textContent = 'Lancez une collecte simulée AWS ou Azure pour alimenter le tableau.';
+                el.emptyCollectBtn.style.display = 'inline-flex';
+            } else {
+                el.emptyTitle.textContent = 'Aucun résultat pour ces filtres';
+                el.emptySubtitle.textContent = 'Essayez de modifier votre recherche ou de réinitialiser les filtres.';
+                el.emptyCollectBtn.style.display = 'none';
+            }
+            return;
+        }
+
+        el.emptyState.style.display = 'none';
+        el.tableWrap.style.display = 'block';
+
+        el.tbody.innerHTML = filtered.map(r => {
+            const isAws = r.provider === 'AWS';
+            const pillClass = isAws ? 'pill-aws' : 'pill-azure';
+            const cloudName = isAws ? 'AWS' : 'Azure';
+            const cpuVal = Number(r.cpuUtilization ?? 0);
+            const ramVal = Number(r.memoryUtilization ?? 0);
+            const storageVal = Number(r.storageGb ?? 0);
+            const hasCpu = !NON_CPU_TYPES.has(r.resourceType);
+            const isUnattached = r.attached === false;
+            const isLowCpu = hasCpu && cpuVal < 10;
+
+            let badgesHtml = '';
+            if (isLowCpu) {
+                badgesHtml += '<span class="pill pill-idle" title="Utilisation CPU inférieure à 10 %">Peu utilisé</span>';
+            }
+            if (isUnattached) {
+                badgesHtml += '<span class="pill pill-unattached" title="Ressource non attachée">Non attaché</span>';
+            }
+
+            const usage = `${Number(r.usageQuantity || 0).toFixed(0)} ${translateUnit(r.usageUnit)}`.trim();
+            const metricsMain = hasCpu
+                ? `CPU ${cpuVal.toFixed(1)} % • RAM ${ramVal.toFixed(1)} %`
+                : (r.resourceType === 'ELASTIC_IP' ? 'Réseau public' : `Stockage alloué`);
+            const metricsSub = storageVal > 0
+                ? `${storageVal.toFixed(0)} Go • ${escapeHtml(usage)}`
+                : escapeHtml(usage);
+
+            return `
+                <tr>
+                    <td>
+                        <div class="res-top">
+                            <span class="res-id" title="${escapeHtml(r.externalResourceId)}">${escapeHtml(shortResourceId(r.externalResourceId))}</span>
+                            ${badgesHtml}
+                        </div>
+                        <div class="res-sub">${escapeHtml(translateType(r.resourceType))} • ${escapeHtml(translateState(r.resourceState))}</div>
+                    </td>
+                    <td><span class="pill ${pillClass}">${escapeHtml(cloudName)}</span></td>
+                    <td>
+                        <strong>${escapeHtml(r.teamTag || 'non-assigné')}</strong>
+                        <span class="pill pill-env">${escapeHtml(translateEnv(r.environmentTag))}</span>
+                        <div class="res-sub">${escapeHtml(r.productTag || '—')} • ${escapeHtml(translateOwner(r.owner))}</div>
+                    </td>
+                    <td>${escapeHtml(r.region || '—')}</td>
+                    <td>
+                        <div>${escapeHtml(metricsMain)}</div>
+                        <div class="res-sub">${metricsSub}</div>
+                    </td>
+                    <td class="cost-cell">${formatMoney(r.billingAmount, r.currency)}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function applyAutoConfigUi(cfg) {
+        if (!cfg) return;
+        const enabled = Boolean(cfg.enabled);
+        const interval = Number(cfg.intervalMinutes || 5);
+        el.autoEnabled.checked = enabled;
+        el.autoInterval.value = String(interval);
+
+        if (enabled) {
+            el.autoDot.classList.add('active');
+            const nextTxt = cfg.nextScheduledAt ? ` • prochaine : ${formatDateTime(cfg.nextScheduledAt)}` : '';
+            el.autoStatusText.textContent = `Activée — toutes les ${interval} min${nextTxt}`;
+            if (!state.autoPollTimer) {
+                state.autoPollTimer = setInterval(() => loadData(true), 15000);
+            }
+        } else {
+            el.autoDot.classList.remove('active');
+            el.autoStatusText.textContent = 'Collecte automatique désactivée';
+            if (state.autoPollTimer) {
+                clearInterval(state.autoPollTimer);
+                state.autoPollTimer = null;
+            }
+        }
+    }
+
+    async function loadAutoConfig() {
+        try {
+            const res = await fetch('/api/ingestion/auto-collect');
+            if (res.ok) {
+                const cfg = await res.json();
+                applyAutoConfigUi(cfg);
+            }
+        } catch (_) {
+            // Silencieux au chargement initial
+        }
+    }
+
+    async function saveAutoConfig() {
+        const enabled = el.autoEnabled.checked;
+        const intervalMinutes = Number(el.autoInterval.value);
+
+        if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1) {
+            showError('L\'intervalle de collecte automatique doit être un nombre entier d\'au moins 1 minute.');
+            return;
+        }
+
+        clearBanners();
+        el.autoSaveBtn.disabled = true;
+        try {
+            const res = await fetch('/api/ingestion/auto-collect', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled, intervalMinutes })
+            });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(body.message || `Impossible d'enregistrer la collecte automatique (HTTP ${res.status}).`);
+            }
+            applyAutoConfigUi(body);
+            showSuccess(enabled
+                ? `Collecte automatique activée (toutes les ${body.intervalMinutes} min).`
+                : 'Collecte automatique désactivée.');
+        } catch (err) {
+            showError(err.message || 'Erreur lors de la mise à jour de la collecte automatique.');
+        } finally {
+            el.autoSaveBtn.disabled = false;
+        }
+    }
+
+    function renderHistory() {
+        const items = state.collectionHistory;
+        el.historyFooterCount.textContent = `${items.length} collecte${items.length > 1 ? 's' : ''} enregistrée${items.length > 1 ? 's' : ''}`;
+
+        if (!items.length) {
+            el.historyTableWrap.style.display = 'none';
+            el.historyEmptyState.style.display = 'block';
+            return;
+        }
+
+        el.historyEmptyState.style.display = 'none';
+        el.historyTableWrap.style.display = 'block';
+
+        el.historyTbody.innerHTML = items.map(h => {
+            const isAws = h.provider === 'AWS';
+            const isAzure = h.provider === 'AZURE';
+            const cloudPill = isAws
+                ? '<span class="pill pill-aws">AWS</span>'
+                : (isAzure
+                    ? '<span class="pill pill-azure">Azure</span>'
+                    : `<span class="pill pill-env">${escapeHtml(h.provider || 'Inconnu')}</span>`);
+            const isSuccess = h.status === 'SUCCESS';
+            const statusPill = isSuccess
+                ? '<span class="pill pill-success">Réussie</span>'
+                : '<span class="pill pill-failed">Échec</span>';
+            const errorHtml = h.errorMessage
+                ? `<span class="error-cell">${escapeHtml(h.errorMessage)}</span>`
+                : '—';
+
+            return `
+                <tr>
+                    <td>${escapeHtml(formatDateTime(h.collectedAt))}</td>
+                    <td>${cloudPill}</td>
+                    <td>${escapeHtml(h.accountId || '—')}</td>
+                    <td class="cost-cell">${Number(h.resourceCount ?? 0)}</td>
+                    <td>${statusPill}</td>
+                    <td>${errorHtml}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    async function loadData(silent = false) {
+        if (!silent) {
+            state.loading = true;
+            renderTable();
+        }
+        try {
+            const [recordsRes, checkpointsRes, historyRes] = await Promise.all([
+                fetch('/api/ingestion/records'),
+                fetch('/api/ingestion/checkpoints'),
+                fetch('/api/ingestion/history')
+            ]);
+
+            if (!recordsRes.ok) {
+                const errBody = await recordsRes.json().catch(() => ({}));
+                throw new Error(errBody.message || `Impossible de charger les ressources (HTTP ${recordsRes.status}).`);
+            }
+
+            const records = await recordsRes.json();
+            const checkpoints = checkpointsRes.ok ? await checkpointsRes.json() : [];
+            const history = historyRes.ok ? await historyRes.json() : [];
+
+            state.allCurrentMonthRecords = deduplicateCurrentMonth(Array.isArray(records) ? records : []);
+            state.collectionHistory = Array.isArray(history) ? history : [];
+
+            const timestamps = [
+                ...state.allCurrentMonthRecords.map(r => r.collectedAt),
+                ...(Array.isArray(checkpoints) ? checkpoints.map(c => c.lastSuccessAt) : [])
+            ].filter(Boolean).sort();
+            state.lastCollectionAt = timestamps.length ? timestamps[timestamps.length - 1] : null;
+
+            populateTeamFilter(state.allCurrentMonthRecords);
+            renderKpis();
+            renderHistory();
+        } catch (err) {
+            if (!silent) {
+                showError(err.message || 'Erreur réseau lors du chargement des données d\'ingestion.');
+            }
+        } finally {
+            state.loading = false;
+            renderTable();
+        }
+    }
+
+    async function triggerCollect() {
+        if (state.collecting) return;
+        const provider = el.providerSelect.value;
+        const accountId = el.accountInput.value.trim();
+
+        if (!accountId) {
+            showError('Veuillez saisir un N° de compte avant de lancer la collecte.');
+            return;
+        }
+
+        state.collecting = true;
+        clearBanners();
+        el.collectBtn.disabled = true;
+        el.collectBtn.innerHTML = '<span class="spinner"></span> Collecte...';
+
+        try {
+            const res = await fetch('/api/ingestion/collect', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ provider, accountId, asyncViaRabbitMq: false })
+            });
+
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(body.message || `La collecte a échoué (HTTP ${res.status}).`);
+            }
+
+            const labelCloud = provider === 'AZURE' ? 'Azure' : 'AWS';
+            showSuccess(`Collecte ${labelCloud} terminée (${body.count ?? 0} ressources mises à jour pour le mois en cours).`);
+            await loadData();
+        } catch (err) {
+            showError(err.message || 'Erreur lors de la collecte.');
+            await loadData(true);
+        } finally {
+            state.collecting = false;
+            el.collectBtn.disabled = false;
+            el.collectBtn.textContent = 'Collecter';
+        }
+    }
+
+    el.providerSelect.addEventListener('change', () => {
+        const val = el.providerSelect.value;
+        if (val === 'AWS' && (el.accountInput.value === 'az-sub-202' || !el.accountInput.value.trim())) {
+            el.accountInput.value = 'aws-prod-101';
+        } else if (val === 'AZURE' && (el.accountInput.value === 'aws-prod-101' || !el.accountInput.value.trim())) {
+            el.accountInput.value = 'az-sub-202';
+        }
+    });
+
+    el.sortSelect.addEventListener('change', () => {
+        state.sortOrder = el.sortSelect.value === 'asc' ? 'asc' : 'desc';
+        renderTable();
+    });
+
+    el.thCostSort.addEventListener('click', () => {
+        state.sortOrder = state.sortOrder === 'desc' ? 'asc' : 'desc';
+        el.sortSelect.value = state.sortOrder;
+        renderTable();
+    });
+
+    el.collectBtn.addEventListener('click', triggerCollect);
+    el.emptyCollectBtn.addEventListener('click', triggerCollect);
+    el.refreshBtn.addEventListener('click', () => { clearBanners(); loadData(); loadAutoConfig(); });
+    el.retryBtn.addEventListener('click', () => { clearBanners(); loadData(); });
+    el.autoSaveBtn.addEventListener('click', saveAutoConfig);
+    el.searchInput.addEventListener('input', renderTable);
+    el.cloudFilter.addEventListener('change', renderTable);
+    el.teamFilter.addEventListener('change', renderTable);
+
+    loadAutoConfig();
+    loadData();
+</script>
+</body>
+</html>
