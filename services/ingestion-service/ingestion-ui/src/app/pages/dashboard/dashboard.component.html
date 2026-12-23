@@ -1,0 +1,184 @@
+<section class="page-heading">
+  <div>
+    <div class="eyebrow"><span class="eyebrow-star">✳</span> OPÉRATIONS FINOPS • INGESTION</div>
+    <h1>Vos coûts cloud, <span>en un coup d'œil.</span></h1>
+    <p class="page-subtitle">Vue consolidée du mois UTC en cours ({{ currentMonth }}) — 1 fiche la plus récente par ressource.</p>
+  </div>
+  <div class="heading-actions">
+    <button type="button" class="btn btn-secondary" [disabled]="loading()" (click)="loadData()">
+      <svg viewBox="0 0 20 20" fill="none">
+        <path d="M16.5 8A6.7 6.7 0 0 0 4.7 5.5L3 7m0 0V3.5M3 7h3.5M3.5 12a6.7 6.7 0 0 0 11.8 2.5L17 13m0 0v3.5M17 13h-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Actualiser
+    </button>
+    <a class="btn btn-primary" routerLink="/resources">
+      Gérer &amp; collecter
+    </a>
+  </div>
+</section>
+
+@if (error()) {
+  <div class="error-banner" role="alert">
+    <span>{{ error() }}</span>
+    <button type="button" class="btn btn-secondary btn-sm" (click)="loadData()">Réessayer</button>
+  </div>
+}
+
+@if (loading()) {
+  <div class="panel state-box">
+    <span class="spinner spinner-lg"></span>
+    <p>Chargement des indicateurs...</p>
+  </div>
+} @else if (records().length === 0 && !error()) {
+  <div class="panel state-box">
+    <strong>Aucune ressource collectée pour le mois en cours</strong>
+    <p>Lancez une collecte simulée AWS ou Azure depuis la page Ressources pour afficher les statistiques.</p>
+    <a class="btn btn-primary" routerLink="/resources">Aller à la page Ressources</a>
+  </div>
+} @else if (records().length > 0) {
+  <section class="kpi-grid" aria-label="Indicateurs clés">
+    <article class="kpi-card">
+      <div class="kpi-top">
+        <span class="kpi-label">Coût du mois</span>
+        <span class="kpi-icon spend-icon">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M12 3v18m4-13.5C15.2 6.4 13.8 6 12 6 9.8 6 8 7.1 8 8.8S9.8 11.5 12 12s4 1.7 4 3.4S14.2 18 12 18c-1.8 0-3.2-.6-4-1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </span>
+      </div>
+      <div class="kpi-number">{{ formatMoney(totalCost()) }}</div>
+      <div class="kpi-foot"><span>Mois UTC {{ currentMonth }}</span></div>
+    </article>
+
+    <article class="kpi-card">
+      <div class="kpi-top">
+        <span class="kpi-label">Nombre de ressources</span>
+        <span class="kpi-icon cloud-icon">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M7 18h10a4 4 0 0 0 .8-7.92A6 6 0 0 0 6.2 8.2 4.5 4.5 0 0 0 7 18Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          </svg>
+        </span>
+      </div>
+      <div class="kpi-number">{{ records().length }}</div>
+      <div class="kpi-foot"><span>{{ awsCount() }} AWS • {{ azureCount() }} Azure</span></div>
+    </article>
+
+    <article class="kpi-card">
+      <div class="kpi-top">
+        <span class="kpi-label">Dernière collecte</span>
+        <span class="kpi-icon clock-icon">
+          <svg viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+      </div>
+      <div class="kpi-number kpi-number-date">{{ formatDate(lastCollectionAt()) }}</div>
+      <div class="kpi-foot"><span>{{ history().length }} collecte{{ history().length > 1 ? 's' : '' }} enregistrée{{ history().length > 1 ? 's' : '' }}</span></div>
+    </article>
+
+    <article class="kpi-card" [class.kpi-warn]="lowCpuCount() > 0">
+      <div class="kpi-top">
+        <span class="kpi-label">Ressources peu utilisées</span>
+        <span class="kpi-icon alert-icon">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M12 3 2 20h20L12 3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M12 9v4m0 4h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </span>
+      </div>
+      <div class="kpi-number">{{ lowCpuCount() }}</div>
+      <div class="kpi-foot">
+        <span>
+          Serveurs, GPU &amp; BDD (CPU &lt; 10 %)
+          @if (unattachedCount() > 0) {
+            • {{ unattachedCount() }} non attachée{{ unattachedCount() > 1 ? 's' : '' }}
+          }
+        </span>
+      </div>
+    </article>
+  </section>
+
+  <section class="charts-grid" aria-label="Répartition des coûts">
+    <article class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="section-kicker">MULTI-CLOUD</div>
+          <h2>Coût par cloud</h2>
+        </div>
+        <span class="compliance-pill pill-neutral">AWS vs Azure</span>
+      </div>
+
+      <div class="donut-layout">
+        <div class="donut-wrap">
+          <svg viewBox="0 0 130 130" class="donut-svg" role="img" aria-label="Graphique du coût par fournisseur cloud">
+            <circle cx="65" cy="65" r="52" fill="none" stroke="#edf2f0" stroke-width="18"></circle>
+            @for (item of cloudBreakdown(); track item.provider) {
+              <circle
+                cx="65"
+                cy="65"
+                r="52"
+                fill="none"
+                [attr.stroke]="item.color"
+                stroke-width="18"
+                [attr.stroke-dasharray]="item.dashArray"
+                [attr.stroke-dashoffset]="item.dashOffset"
+                transform="rotate(-90 65 65)"
+              ></circle>
+            }
+          </svg>
+          <div class="donut-center">
+            <strong>{{ formatMoney(totalCost()) }}</strong>
+            <span>Total</span>
+          </div>
+        </div>
+
+        <ul class="cloud-legend">
+          @for (item of cloudBreakdown(); track item.provider) {
+            <li>
+              <span class="provider-dot" [class.azure-dot]="item.provider === 'AZURE'"></span>
+              <div class="legend-info">
+                <strong>{{ item.label }}</strong>
+                <small>{{ item.count }} ressource{{ item.count > 1 ? 's' : '' }}</small>
+              </div>
+              <div class="legend-values">
+                <strong>{{ formatMoney(item.cost) }}</strong>
+                <small>{{ formatPercent(item.percent) }}</small>
+              </div>
+            </li>
+          }
+        </ul>
+      </div>
+    </article>
+
+    <article class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="section-kicker">RÉPARTITION</div>
+          <h2>Coût par équipe</h2>
+        </div>
+        <span class="compliance-pill pill-neutral">{{ teamBreakdown().length }} équipe{{ teamBreakdown().length > 1 ? 's' : '' }}</span>
+      </div>
+
+      <div class="breakdown-list">
+        @for (team of teamBreakdown(); track team.team) {
+          <div class="breakdown-item">
+            <div class="breakdown-top">
+              <span class="breakdown-name">
+                <span class="category-dot" [style.background]="team.color"></span>
+                {{ team.team }} <small>({{ team.count }})</small>
+              </span>
+              <span class="breakdown-amount">{{ formatMoney(team.cost) }}</span>
+            </div>
+            <div class="breakdown-bar-row">
+              <div class="breakdown-bar">
+                <span class="bar-fill" [style.width.%]="team.barWidth" [style.background]="team.color"></span>
+              </div>
+              <span class="breakdown-percent">{{ formatPercent(team.percent) }}</span>
+            </div>
+          </div>
+        }
+      </div>
+    </article>
+  </section>
+}

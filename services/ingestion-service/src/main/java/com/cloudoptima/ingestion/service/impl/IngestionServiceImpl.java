@@ -3,14 +3,17 @@ package com.cloudoptima.ingestion.service.impl;
 import com.cloudoptima.ingestion.connector.CloudProviderConnector;
 import com.cloudoptima.ingestion.dto.*;
 import com.cloudoptima.ingestion.exception.IngestionException;
+import com.cloudoptima.ingestion.exception.ResourceNotFoundException;
 import com.cloudoptima.ingestion.messaging.IngestionKafkaProducer;
 import com.cloudoptima.ingestion.messaging.IngestionRabbitProducer;
 import com.cloudoptima.ingestion.model.CloudProvider;
 import com.cloudoptima.ingestion.model.IngestionCheckpoint;
+import com.cloudoptima.ingestion.model.IngestionCollectionHistory;
 import com.cloudoptima.ingestion.model.NormalizedResourceRecord;
 import com.cloudoptima.ingestion.normalizer.CanonicalDataNormalizer;
 import com.cloudoptima.ingestion.repository.IngestionCheckpointRepository;
 import com.cloudoptima.ingestion.repository.NormalizedResourceRepository;
+import com.cloudoptima.ingestion.service.IngestionHistoryService;
 import com.cloudoptima.ingestion.service.IngestionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +21,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -32,66 +37,115 @@ public class IngestionServiceImpl implements IngestionService {
     private final IngestionCheckpointRepository checkpointRepository;
     private final IngestionKafkaProducer kafkaProducer;
     private final IngestionRabbitProducer rabbitProducer;
+    private final IngestionHistoryService historyService;
 
     @Override
     @Transactional
     public List<NormalizedResourceRecord> triggerCollection(CollectionTriggerRequest request) {
-        if (request.isAsyncViaRabbitMq()) {
-            IngestionJobCommand command = IngestionJobCommand.builder()
-                    .jobId(UUID.randomUUID().toString())
-                    .provider(request.getProvider())
-                    .accountId(request.getAccountId())
-                    .requestedBy("api-trigger")
-                    .build();
-            rabbitProducer.enqueueCollectionJob(command);
-            return List.of();
-        }
+        String providerName = (request != null && request.getProvider() != null)
+                ? request.getProvider().name()
+                : "UNKNOWN";
+        String accountId = (request != null && request.getAccountId() != null)
+                ? request.getAccountId().trim()
+                : "";
 
-        CloudProviderConnector connector = connectors.stream()
-                .filter(c -> c.getSupportedProvider() == request.getProvider())
-                .findFirst()
-                .orElseThrow(() -> new IngestionException("Unsupported cloud provider: " + request.getProvider()));
-
-        IngestionCheckpoint checkpoint = checkpointRepository.findByAccountId(request.getAccountId())
-                .orElseGet(() -> IngestionCheckpoint.builder()
-                        .provider(request.getProvider())
-                        .accountId(request.getAccountId())
-                        .totalRecordsIngested(0L)
-                        .status("INITIALIZED")
-                        .build());
-
-        List<RawCloudBillingDto> rawRecords = connector.fetchBillingAndMetrics(
-                request.getAccountId(),
-                checkpoint.getLastCheckpointToken()
-        );
-
-        List<NormalizedResourceRecord> savedRecords = new ArrayList<>();
-        String latestToken = checkpoint.getLastCheckpointToken();
-
-        for (RawCloudBillingDto raw : rawRecords) {
-            NormalizedResourceRecord normalized = ingestSinglePayload(raw);
-            savedRecords.add(normalized);
-            if (raw.getCheckpointToken() != null) {
-                latestToken = raw.getCheckpointToken();
+        try {
+            if (accountId.isEmpty()) {
+                throw new IngestionException("Le numéro de compte est obligatoire.");
             }
+
+            if (request.isAsyncViaRabbitMq()) {
+                IngestionJobCommand command = IngestionJobCommand.builder()
+                        .jobId(UUID.randomUUID().toString())
+                        .provider(request.getProvider())
+                        .accountId(accountId)
+                        .requestedBy("api-trigger")
+                        .build();
+                rabbitProducer.enqueueCollectionJob(command);
+                return List.of();
+            }
+
+            CloudProviderConnector connector = connectors.stream()
+                    .filter(c -> c.getSupportedProvider() == request.getProvider())
+                    .findFirst()
+                    .orElseThrow(() -> new IngestionException("Fournisseur cloud non supporté : " + request.getProvider()));
+
+            IngestionCheckpoint checkpoint = checkpointRepository.findByAccountId(accountId)
+                    .orElseGet(() -> IngestionCheckpoint.builder()
+                            .provider(request.getProvider())
+                            .accountId(accountId)
+                            .totalRecordsIngested(0L)
+                            .status("INITIALIZED")
+                            .build());
+
+            if (checkpoint.getId() != null && checkpoint.getProvider() != request.getProvider()) {
+                throw new IngestionException("Le compte '" + accountId + "' est déjà enregistré pour le fournisseur "
+                        + checkpoint.getProvider() + ".");
+            }
+
+            List<RawCloudBillingDto> rawRecords = connector.fetchBillingAndMetrics(
+                    accountId,
+                    checkpoint.getLastCheckpointToken()
+            );
+
+            List<NormalizedResourceRecord> savedRecords = new ArrayList<>();
+            String latestToken = checkpoint.getLastCheckpointToken();
+            long newlyCreatedCount = 0L;
+
+            for (RawCloudBillingDto raw : rawRecords) {
+                boolean existedBefore = hasExistingMonthlyRecord(raw);
+                NormalizedResourceRecord normalized = ingestSinglePayload(raw);
+                savedRecords.add(normalized);
+                if (!existedBefore) {
+                    newlyCreatedCount++;
+                }
+                if (raw.getCheckpointToken() != null) {
+                    latestToken = raw.getCheckpointToken();
+                }
+            }
+
+            checkpoint.setLastCheckpointToken(latestToken);
+            checkpoint.setTotalRecordsIngested((checkpoint.getTotalRecordsIngested() != null ? checkpoint.getTotalRecordsIngested() : 0L) + newlyCreatedCount);
+            checkpoint.setLastSuccessAt(Instant.now());
+            checkpoint.setStatus("COMPLETED");
+            checkpointRepository.save(checkpoint);
+
+            historyService.recordAndPublish(providerName, accountId, savedRecords.size(), "SUCCESS", null);
+
+            return savedRecords;
+        } catch (RuntimeException ex) {
+            historyService.recordAndPublish(providerName, accountId, 0, "FAILED", ex.getMessage());
+            throw ex;
         }
+    }
 
-        checkpoint.setLastCheckpointToken(latestToken);
-        checkpoint.setTotalRecordsIngested((checkpoint.getTotalRecordsIngested() != null ? checkpoint.getTotalRecordsIngested() : 0L) + savedRecords.size());
-        checkpoint.setLastSuccessAt(Instant.now());
-        checkpoint.setStatus("COMPLETED");
-        checkpointRepository.save(checkpoint);
-
-        return savedRecords;
+    private boolean hasExistingMonthlyRecord(RawCloudBillingDto rawDto) {
+        NormalizedResourceRecord candidate = normalizer.normalize(rawDto);
+        return resourceRepository.existsByIdempotencyKey(candidate.getIdempotencyKey());
     }
 
     @Override
     @Transactional
     public NormalizedResourceRecord ingestSinglePayload(RawCloudBillingDto rawDto) {
         NormalizedResourceRecord normalized = normalizer.normalize(rawDto);
-        if (resourceRepository.existsByIdempotencyKey(normalized.getIdempotencyKey())) {
-            log.debug("Duplicate ingestion skipped via idempotency key [{}]", normalized.getIdempotencyKey());
-            return normalized;
+        Optional<NormalizedResourceRecord> existingOpt =
+                resourceRepository.findByIdempotencyKey(normalized.getIdempotencyKey());
+        if (existingOpt.isPresent()) {
+            NormalizedResourceRecord existing = existingOpt.get();
+            existing.setBillingAmount(normalized.getBillingAmount());
+            existing.setCurrency(normalized.getCurrency());
+            existing.setUsageQuantity(normalized.getUsageQuantity());
+            existing.setUsageUnit(normalized.getUsageUnit());
+            existing.setCpuUtilization(normalized.getCpuUtilization());
+            existing.setMemoryUtilization(normalized.getMemoryUtilization());
+            existing.setStorageGb(normalized.getStorageGb());
+            existing.setAttached(normalized.getAttached());
+            existing.setResourceState(normalized.getResourceState());
+            existing.setCheckpointToken(normalized.getCheckpointToken());
+            existing.setCollectedAt(normalized.getCollectedAt());
+            log.debug("Updated existing ingestion record via idempotency key [{}] without republishing to Kafka",
+                    normalized.getIdempotencyKey());
+            return resourceRepository.save(existing);
         }
 
         NormalizedResourceRecord saved = resourceRepository.save(normalized);
@@ -110,19 +164,74 @@ public class IngestionServiceImpl implements IngestionService {
     }
 
     @Override
+    public List<IngestionCollectionHistory> getCollectionHistory() {
+        return historyService.getAllHistory();
+    }
+
+    @Override
+    public List<NormalizedResourceRecord> getCurrentMonthRecords() {
+        YearMonth currentMonth = YearMonth.now(ZoneOffset.UTC);
+        Map<String, NormalizedResourceRecord> latestByResource = new LinkedHashMap<>();
+
+        for (NormalizedResourceRecord record : resourceRepository.findAll()) {
+            if (record.getCollectedAt() == null || record.getProvider() == null || record.getExternalResourceId() == null) {
+                continue;
+            }
+            YearMonth recordMonth = YearMonth.from(record.getCollectedAt().atOffset(ZoneOffset.UTC));
+            if (!recordMonth.equals(currentMonth)) {
+                continue;
+            }
+            String resourceKey = record.getProvider().name() + "|" + record.getExternalResourceId();
+            NormalizedResourceRecord existing = latestByResource.get(resourceKey);
+            if (existing == null || isNewer(record, existing)) {
+                latestByResource.put(resourceKey, record);
+            }
+        }
+
+        List<NormalizedResourceRecord> result = new ArrayList<>(latestByResource.values());
+        result.sort(Comparator.comparing(
+                r -> r.getBillingAmount() != null ? r.getBillingAmount() : 0.0,
+                Comparator.reverseOrder()
+        ));
+        return result;
+    }
+
+    @Override
+    public NormalizedResourceRecord getRecordById(Long id) {
+        if (id == null || id <= 0) {
+            throw new IngestionException("Identifiant de ressource invalide.");
+        }
+        return resourceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Ressource introuvable (id=" + id + ")."));
+    }
+
+    @Override
     public IngestionSummaryResponse getSummary() {
-        List<NormalizedResourceRecord> all = resourceRepository.findAll();
-        double totalCost = all.stream().mapToDouble(NormalizedResourceRecord::getBillingAmount).sum();
-        Map<String, Long> byProvider = all.stream()
+        YearMonth currentMonth = YearMonth.now(ZoneOffset.UTC);
+        List<NormalizedResourceRecord> currentResources = getCurrentMonthRecords();
+        double totalCost = currentResources.stream()
+                .mapToDouble(r -> r.getBillingAmount() != null ? r.getBillingAmount() : 0.0)
+                .sum();
+        Map<String, Long> byProvider = currentResources.stream()
                 .collect(Collectors.groupingBy(r -> r.getProvider().name(), Collectors.counting()));
 
         return IngestionSummaryResponse.builder()
-                .totalNormalizedRecords(all.size())
+                .totalNormalizedRecords(currentResources.size())
                 .activeCheckpoints(checkpointRepository.count())
                 .totalIngestedCostUsd(Math.round(totalCost * 100.0) / 100.0)
                 .recordsByProvider(byProvider)
-                .message("Ingestion service operational (EF-ING)")
+                .message("Ingestion service operational (EF-ING) - " + currentMonth)
                 .build();
+    }
+
+    private boolean isNewer(NormalizedResourceRecord candidate, NormalizedResourceRecord existing) {
+        int cmp = candidate.getCollectedAt().compareTo(existing.getCollectedAt());
+        if (cmp != 0) {
+            return cmp > 0;
+        }
+        long candidateId = candidate.getId() != null ? candidate.getId() : 0L;
+        long existingId = existing.getId() != null ? existing.getId() : 0L;
+        return candidateId >= existingId;
     }
 
     private NormalizedCostEvent toKafkaEvent(NormalizedResourceRecord record) {

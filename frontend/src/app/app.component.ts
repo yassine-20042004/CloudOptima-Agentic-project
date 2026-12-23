@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { catchError, forkJoin, of, timer } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AnalyticsPanelComponent } from './analytics-panel.component';
+import { IngestionPanelComponent } from './ingestion-panel.component';
 
 interface SummaryBucket {
   key: string;
@@ -40,7 +41,7 @@ type Period = '30' | '90' | '365';
 
 @Component({
   selector: 'app-root', standalone: true,
-  imports: [FormsModule, DatePipe, DecimalPipe, AnalyticsPanelComponent],
+  imports: [FormsModule, DatePipe, DecimalPipe, AnalyticsPanelComponent, IngestionPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="app-shell">
@@ -54,6 +55,7 @@ type Period = '30' | '90' | '365';
         <div class="nav-section-label">PLATFORM</div>
         <nav class="nav-list">
           <a class="nav-link" [class.active]="activeTab() === 'overview'" href="#overview" (click)="switchTab('overview', $event)"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="3" width="7" height="5" rx="2" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="11" width="7" height="10" rx="2" stroke="currentColor" stroke-width="1.7"/><rect x="3" y="14" width="8" height="7" rx="2" stroke="currentColor" stroke-width="1.7"/></svg><span>Overview</span></a>
+          <a class="nav-link" [class.active]="activeTab() === 'ingestion'" href="#ingestion" (click)="switchTab('ingestion', $event)"><svg viewBox="0 0 24 24" fill="none"><path d="M7 18h10a4 4 0 0 0 .8-7.92A6 6 0 0 0 6.2 8.2 4.5 4.5 0 0 0 7 18Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Ingestion</span><span class="nav-badge">EF-ING</span></a>
           <a class="nav-link" [class.active]="activeTab() === 'analytics'" href="#analytics" (click)="switchTab('analytics', $event)"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3l2.2 4.5L19 9.7l-3.5 3.4.8 4.9L12 15.6 7.7 18l.8-4.9L5 9.7l4.8-2.2L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Analytics & ML</span><span class="nav-badge">EF-ANA</span></a>
           <a class="nav-link" href="#spend" (click)="switchTab('overview')"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5M4 19h16M8 15l4-4 3 2 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Cost analysis</span><span class="nav-badge">LIVE</span></a>
           <a class="nav-link" href="#allocation" (click)="switchTab('overview')"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v5m0 0a3 3 0 1 0 0 6m0-6a3 3 0 1 1 0 6m0 0v7M4.5 8h15m-15 8h15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Allocations</span></a>
@@ -63,10 +65,12 @@ type Period = '30' | '90' | '365';
         <nav class="nav-list"><a class="nav-link" href="#centers" (click)="menuOpen.set(false)"><svg viewBox="0 0 24 24" fill="none"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 10h1m4 0h1m-6 4h1m4 0h1m-6 7v-4h4v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Cost centers</span></a><a class="nav-link" href="#allocation" (click)="menuOpen.set(false)"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M12 7v10m3-7.5c-.7-1-1.7-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 2 3 2 3 1 3 2-1.3 2-3 2c-1.3 0-2.3-.5-3-1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Budgets</span></a></nav>
         <div class="sidebar-bottom"><div class="sidebar-help"><div class="help-icon">?<span class="help-sparkle">✦</span></div><strong>Need a hand?</strong><span>Visit our help center for tips and guides.</span><a href="https://docs.spring.io/spring-boot/index.html" target="_blank" rel="noreferrer">Explore help center <span>↗</span></a></div><button class="user-profile"><span class="avatar">SM</span><span class="profile-name">Salahedinne Manaa<small>Data / ML · FinOps</small></span><span class="profile-more">···</span></button></div>
       </aside>
-      <div class="main-column"><header class="topbar"><button class="mobile-menu" aria-label="Open menu" (click)="toggleMenu()"><span></span><span></span><span></span></button><div class="breadcrumb"><span>CloudOptima</span><span class="crumb-divider">/</span><strong>{{ activeTab() === 'analytics' ? 'Analytics & ML' : 'Overview' }}</strong></div><div class="topbar-tabs" role="tablist"><button class="topbar-tab" [class.active]="activeTab() === 'overview'" (click)="switchTab('overview')">Overview</button><button class="topbar-tab" [class.active]="activeTab() === 'analytics'" (click)="switchTab('analytics')">Analytics & ML</button></div><div class="topbar-actions"><span class="live-indicator"><span class="live-dot"></span>All systems operational</span><button class="icon-button notification-button" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><i></i></button><span class="top-avatar">SM</span></div></header>
+      <div class="main-column"><header class="topbar"><button class="mobile-menu" aria-label="Open menu" (click)="toggleMenu()"><span></span><span></span><span></span></button><div class="breadcrumb"><span>CloudOptima</span><span class="crumb-divider">/</span><strong>{{ activeTab() === 'analytics' ? 'Analytics & ML' : (activeTab() === 'ingestion' ? 'Ingestion' : 'Overview') }}</strong></div><div class="topbar-tabs" role="tablist"><button class="topbar-tab" [class.active]="activeTab() === 'overview'" (click)="switchTab('overview')">Overview</button><button class="topbar-tab" [class.active]="activeTab() === 'ingestion'" (click)="switchTab('ingestion')">Ingestion</button><button class="topbar-tab" [class.active]="activeTab() === 'analytics'" (click)="switchTab('analytics')">Analytics & ML</button></div><div class="topbar-actions"><span class="live-indicator"><span class="live-dot"></span>All systems operational</span><button class="icon-button notification-button" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><i></i></button><span class="top-avatar">SM</span></div></header>
         <main class="page-content" id="overview">
         @if (activeTab() === 'analytics') {
           <app-analytics-panel />
+        } @else if (activeTab() === 'ingestion') {
+          <app-ingestion-panel />
         } @else {
         <div class="page-heading"><div><div class="eyebrow"><span class="eyebrow-star">✳</span> CLOUD FINANCIAL OPERATIONS</div><h1>Your cloud spend, <span>in focus.</span></h1><p class="page-subtitle">A clear view of where every cloud dollar goes.</p></div><div class="heading-actions"><label class="period-select"><svg viewBox="0 0 20 20" fill="none"><rect x="3" y="4.5" width="14" height="12.5" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M7 3v3m6-3v3M3 8.5h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><select [ngModel]="period()" (ngModelChange)="period.set($event); loadDashboard()"><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 12 months</option></select><svg class="select-chevron" viewBox="0 0 20 20" fill="none"><path d="m6 8 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></label><button class="refresh-button" (click)="loadDashboard()" [disabled]="loading()"><svg viewBox="0 0 20 20" fill="none"><path d="M16.5 8A6.7 6.7 0 0 0 4.7 5.5L3 7m0 0V3.5M3 7h3.5M3.5 12a6.7 6.7 0 0 0 11.8 2.5L17 13m0 0v3.5M17 13h-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Refresh</button><button class="export-button" (click)="exportReport()" [disabled]="loading()"><svg viewBox="0 0 20 20" fill="none"><path d="M10 3v9m0-9L6.5 6.5M10 3l3.5 3.5M4 12v3.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Export report</button></div></div>
         @if (error()) { <div class="error-banner"><span>Unable to load your cost data.</span><span>{{ error() }}</span><button (click)="loadDashboard()">Try again</button></div> }
@@ -101,11 +105,13 @@ export class AppComponent implements OnInit {
   readonly search = signal('');
   readonly providerFilter = signal('');
   readonly teamFilter = signal('');
-  readonly activeTab = signal<'overview' | 'analytics'>(window.location.hash === '#analytics' ? 'analytics' : 'overview');
+  readonly activeTab = signal<'overview' | 'ingestion' | 'analytics'>(
+    window.location.hash === '#analytics' ? 'analytics' : (window.location.hash === '#ingestion' ? 'ingestion' : 'overview')
+  );
   readonly showFilters = signal(false);
   readonly menuOpen = signal(false);
   ngOnInit(): void { timer(0, 15000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => { if (this.activeTab() === 'overview') this.loadDashboard(); }); }
-  switchTab(tab: 'overview' | 'analytics', event?: Event): void {
+  switchTab(tab: 'overview' | 'ingestion' | 'analytics', event?: Event): void {
     if (event) event.preventDefault();
     this.activeTab.set(tab);
     window.location.hash = tab;

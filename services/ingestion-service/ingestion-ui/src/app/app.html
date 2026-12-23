@@ -1,0 +1,50 @@
+<div class="app-shell">
+  <app-navbar #nav></app-navbar>
+
+  <div class="main-column">
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <button
+          type="button"
+          class="mobile-menu"
+          [attr.aria-expanded]="nav.menuOpen()"
+          aria-label="Ouvrir le menu de navigation"
+          (click)="nav.toggleMenu()"
+        >
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+        <div class="breadcrumb">
+          <span>Ingestion</span>
+          <span class="crumb-divider">/</span>
+          <strong>{{ currentLabel() }}</strong>
+        </div>
+      </div>
+
+      <div class="topbar-tabs" aria-label="Accès rapide">
+        <a class="topbar-tab" routerLink="/dashboard" routerLinkActive="active">Tableau de bord</a>
+        <a class="topbar-tab" routerLink="/resources" routerLinkActive="active">Ressources</a>
+        <a class="topbar-tab" routerLink="/history" routerLinkActive="active">Historique</a>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="sim-indicator" title="Aucun compte cloud réel n'est interrogé">
+          <span class="sim-dot"></span>
+          Données simulées
+        </span>
+        <span class="top-avatar">IN</span>
+      </div>
+    </header>
+
+    <main class="page-content">
+      <router-outlet></router-outlet>
+    </main>
+
+    <footer class="page-footer">
+      <span>CloudOptima — Module Ingestion Multi-Cloud</span>
+      <span><span class="footer-live"></span>Mode simulation • Service :8081</span>
+      <span>Données simulées (aucun compte cloud réel)</span>
+    </footer>
+  </div>
+</div>

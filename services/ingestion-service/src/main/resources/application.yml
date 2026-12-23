@@ -29,6 +29,7 @@ spring:
       retries: 3
       properties:
         enable.idempotence: true
+        max.block.ms: 3000
     listener:
       missing-topics-fatal: false
   rabbitmq:
@@ -54,11 +55,18 @@ eureka:
     prefer-ip-address: true
 
 cloudoptima:
+  ingestion:
+    auto-collect:
+      enabled: ${AUTO_COLLECT_ENABLED:false}
+      interval-minutes: ${AUTO_COLLECT_INTERVAL_MINUTES:5}
+      aws-account-id: ${AUTO_COLLECT_AWS_ACCOUNT:aws-prod-101}
+      azure-account-id: ${AUTO_COLLECT_AZURE_ACCOUNT:az-sub-202}
   kafka:
     topics:
       billing-normalized: cloudoptima.billing.normalized
       metrics-raw: cloudoptima.metrics.raw
       ingestion-dlq: cloudoptima.ingestion.dlq
+      ingestion-status: cloudoptima.ingestion.status
   rabbitmq:
     exchange: cloudoptima.commands.exchange
     dlx: cloudoptima.dlx

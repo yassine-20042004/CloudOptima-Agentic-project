@@ -1,0 +1,108 @@
+<section class="page-heading">
+  <div>
+    <div class="eyebrow"><span class="eyebrow-star">✳</span> JOURNAL DES COLLECTES</div>
+    <h1>Historique <span>des collectes.</span></h1>
+    <p class="page-subtitle">Suivi complet des collectes AWS et Azure (réussies et échouées) publiées sur Kafka.</p>
+  </div>
+  <div class="heading-actions">
+    <button type="button" class="btn btn-secondary" [disabled]="loading()" (click)="loadHistory()">
+      <svg viewBox="0 0 20 20" fill="none">
+        <path d="M16.5 8A6.7 6.7 0 0 0 4.7 5.5L3 7m0 0V3.5M3 7h3.5M3.5 12a6.7 6.7 0 0 0 11.8 2.5L17 13m0 0v3.5M17 13h-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Actualiser
+    </button>
+  </div>
+</section>
+
+@if (error()) {
+  <div class="error-banner" role="alert">
+    <span>{{ error() }}</span>
+    <button type="button" class="btn btn-secondary btn-sm" (click)="loadHistory()">Réessayer</button>
+  </div>
+}
+
+<section class="panel panel-flush" aria-label="Historique des collectes">
+  <div class="panel-header">
+    <div>
+      <div class="section-kicker">EXÉCUTIONS KAFKA &amp; BASE</div>
+      <div class="summary-pills">
+        <span class="compliance-pill pill-neutral"><span></span>Total : {{ entries().length }}</span>
+        <span class="compliance-pill"><span></span>Réussies : {{ successCount() }}</span>
+        <span class="compliance-pill pill-danger"><span></span>Échecs : {{ failedCount() }}</span>
+      </div>
+    </div>
+
+    <div class="filter-inline">
+      <label class="field-label" for="status-filter">Statut</label>
+      <select
+        id="status-filter"
+        class="select"
+        [ngModel]="statusFilter()"
+        (ngModelChange)="statusFilter.set($event)"
+      >
+        <option value="ALL">Toutes les collectes</option>
+        <option value="SUCCESS">Réussies</option>
+        <option value="FAILED">Échecs</option>
+      </select>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="state-box">
+      <span class="spinner spinner-lg"></span>
+      <p>Chargement de l'historique...</p>
+    </div>
+  } @else if (filteredEntries().length === 0) {
+    <div class="state-box">
+      <strong>{{ entries().length === 0 ? 'Aucune collecte enregistrée pour le moment' : 'Aucune collecte pour ce filtre' }}</strong>
+      <p>{{ entries().length === 0 ? 'Chaque collecte réussie ou échouée apparaîtra automatiquement ici.' : 'Changez le filtre de statut pour afficher les autres exécutions.' }}</p>
+    </div>
+  } @else {
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Cloud</th>
+            <th>N° de compte</th>
+            <th class="num">Ressources</th>
+            <th>Statut</th>
+            <th>Erreur</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of filteredEntries(); track item.id) {
+            <tr>
+              <td>{{ formatDate(item.collectedAt) }}</td>
+              <td>
+                @if (item.provider === 'AWS' || item.provider === 'AZURE') {
+                  <span class="provider-label">
+                    <span class="provider-dot" [class.azure-dot]="item.provider === 'AZURE'"></span>
+                    {{ item.provider === 'AZURE' ? 'Azure' : 'AWS' }}
+                  </span>
+                } @else {
+                  <span class="compliance-pill pill-neutral">{{ item.provider || 'Inconnu' }}</span>
+                }
+              </td>
+              <td><span class="team-label">{{ item.accountId || '—' }}</span></td>
+              <td class="num"><span class="table-amount">{{ item.resourceCount }}</span></td>
+              <td>
+                @if (item.status === 'SUCCESS') {
+                  <span class="compliance-pill"><span></span>Réussie</span>
+                } @else {
+                  <span class="compliance-pill pill-danger"><span></span>Échec</span>
+                }
+              </td>
+              <td class="error-col">{{ item.errorMessage || '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  <div class="panel-footer">
+    <span>{{ filteredEntries().length }} ligne{{ filteredEntries().length > 1 ? 's' : '' }} affichée{{ filteredEntries().length > 1 ? 's' : '' }}</span>
+    <span>Topic Kafka : cloudoptima.ingestion.status</span>
+  </div>
+</section>

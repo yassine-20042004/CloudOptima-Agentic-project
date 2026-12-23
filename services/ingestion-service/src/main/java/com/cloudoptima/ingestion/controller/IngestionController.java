@@ -1,10 +1,13 @@
 package com.cloudoptima.ingestion.controller;
 
+import com.cloudoptima.ingestion.dto.AutoCollectConfigDto;
 import com.cloudoptima.ingestion.dto.CollectionTriggerRequest;
 import com.cloudoptima.ingestion.dto.IngestionSummaryResponse;
 import com.cloudoptima.ingestion.dto.RawCloudBillingDto;
 import com.cloudoptima.ingestion.model.IngestionCheckpoint;
+import com.cloudoptima.ingestion.model.IngestionCollectionHistory;
 import com.cloudoptima.ingestion.model.NormalizedResourceRecord;
+import com.cloudoptima.ingestion.service.AutoCollectionSchedulerService;
 import com.cloudoptima.ingestion.service.IngestionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +24,7 @@ import java.util.Map;
 public class IngestionController {
 
     private final IngestionService ingestionService;
+    private final AutoCollectionSchedulerService autoCollectionSchedulerService;
 
     @PostMapping("/collect")
     public ResponseEntity<Map<String, Object>> triggerCollection(@Valid @RequestBody CollectionTriggerRequest request) {
@@ -49,13 +53,38 @@ public class IngestionController {
         return ResponseEntity.ok(ingestionService.getAllNormalizedRecords());
     }
 
+    @GetMapping("/records/current-month")
+    public ResponseEntity<List<NormalizedResourceRecord>> getCurrentMonthRecords() {
+        return ResponseEntity.ok(ingestionService.getCurrentMonthRecords());
+    }
+
+    @GetMapping("/records/{id}")
+    public ResponseEntity<NormalizedResourceRecord> getRecordById(@PathVariable Long id) {
+        return ResponseEntity.ok(ingestionService.getRecordById(id));
+    }
+
     @GetMapping("/checkpoints")
     public ResponseEntity<List<IngestionCheckpoint>> getCheckpoints() {
         return ResponseEntity.ok(ingestionService.getAllCheckpoints());
     }
 
+    @GetMapping("/history")
+    public ResponseEntity<List<IngestionCollectionHistory>> getHistory() {
+        return ResponseEntity.ok(ingestionService.getCollectionHistory());
+    }
+
     @GetMapping("/summary")
     public ResponseEntity<IngestionSummaryResponse> getSummary() {
         return ResponseEntity.ok(ingestionService.getSummary());
+    }
+
+    @GetMapping("/auto-collect")
+    public ResponseEntity<AutoCollectConfigDto> getAutoCollectConfig() {
+        return ResponseEntity.ok(autoCollectionSchedulerService.getConfig());
+    }
+
+    @PutMapping("/auto-collect")
+    public ResponseEntity<AutoCollectConfigDto> updateAutoCollectConfig(@RequestBody AutoCollectConfigDto request) {
+        return ResponseEntity.ok(autoCollectionSchedulerService.updateConfig(request));
     }
 }
