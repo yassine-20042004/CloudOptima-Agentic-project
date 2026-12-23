@@ -51,6 +51,6 @@ services:
     environment:
       POSTGRES_USER: cloudoptima
       POSTGRES_PASSWORD: cloudoptima
-      POSTGRES_DB: postgres
+      POSTGRES_DB: cloudoptima
     volumes:
       - ./infrastructure/postgres-init/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql

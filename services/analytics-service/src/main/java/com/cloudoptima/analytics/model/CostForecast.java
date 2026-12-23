@@ -23,8 +23,16 @@ public class CostForecast {
     private Integer horizonHours;
     private String modelName;
     private Double predictedCost;
+    private Double gbmComponent;
+    private Double lstmComponent;
     private Double lowerBound;
     private Double upperBound;
     private Double mapePercent;
+    private String evaluationMethod;
+    private String forecastEngine;
+
+    @Column(length = 4000)
+    private String hourlyBreakdownJson;
+
     private Instant generatedAt;
 }

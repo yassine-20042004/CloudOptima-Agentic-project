@@ -28,8 +28,12 @@ public class AnomalyDetection {
     private String anomalyType;
     private String algorithm;
     private Double anomalyScore;
+    private Double isolationForestScore;
+    private Double vaeScore;
     private Double expectedCost;
     private Double actualCost;
     private String severity;
+    private Long detectionLatencyMs;
+    private String detectionEngine;
     private Instant detectedAt;
 }
