@@ -7,17 +7,19 @@ import com.cloudoptima.agent.model.AgentDecisionSession;
 import com.cloudoptima.agent.model.AgentRole;
 import com.cloudoptima.agent.model.DecisionStatus;
 import com.cloudoptima.agent.model.ExecutionMode;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Component
-@RequiredArgsConstructor
 public class ExecutionAgentImpl implements ExecutionAgent {
 
     private final ConsensusEngine consensusEngine;
+
+    public ExecutionAgentImpl(ConsensusEngine consensusEngine) {
+        this.consensusEngine = consensusEngine;
+    }
 
     @Override
     public AgentRole getRole() {

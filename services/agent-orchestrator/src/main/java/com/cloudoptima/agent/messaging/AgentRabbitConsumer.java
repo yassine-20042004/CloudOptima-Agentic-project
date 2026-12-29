@@ -1,13 +1,15 @@
 package com.cloudoptima.agent.messaging;
 
 import com.cloudoptima.agent.dto.ChatOpsNotificationMessage;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
-@Slf4j
 @Component
 public class AgentRabbitConsumer {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentRabbitConsumer.class);
 
     @RabbitListener(queues = "${cloudoptima.rabbitmq.queues.approval}")
     public void handleHumanApprovalDispatch(ChatOpsNotificationMessage message) {

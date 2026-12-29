@@ -2,6 +2,7 @@ package com.cloudoptima.agent.service;
 
 import com.cloudoptima.agent.dto.*;
 import com.cloudoptima.agent.model.AgentDecisionSession;
+import com.cloudoptima.agent.model.CommitteeDiscussionMessage;
 import com.cloudoptima.agent.model.FinOpsPolicy;
 import com.cloudoptima.agent.model.ImmutableAuditLog;
 
@@ -16,6 +17,16 @@ public interface AgentOrchestratorService {
 
     AgentDecisionSession submitManualProposal(AgentProposalRequest request);
 
+    CommitteeSessionResponse conveneCommittee(CostSituationRequest request);
+
+    CommitteeSessionResponse conveneDemoCommittee();
+
+    CommitteeSessionResponse getCommitteeSession(String correlationId);
+
+    List<CommitteeDiscussionMessage> getSessionDiscussion(String correlationId);
+
+    CommitteeDiscussionMessage addCommitteeComment(String correlationId, CommitteeCommentRequest comment);
+
     AgentDecisionSession approveAndExecute(String correlationId, HumanApprovalRequest approval);
 
     AgentDecisionSession rejectSession(String correlationId, HumanApprovalRequest rejection);
@@ -27,4 +38,6 @@ public interface AgentOrchestratorService {
     FinOpsPolicy createPolicy(PolicyCreateRequest request);
 
     List<FinOpsPolicy> getAllPolicies();
+
+    void deletePolicy(Long id);
 }

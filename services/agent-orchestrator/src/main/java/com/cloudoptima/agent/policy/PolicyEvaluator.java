@@ -11,4 +11,6 @@ import java.util.List;
 public interface PolicyEvaluator {
 
     boolean isProposalAllowed(AgentDecisionSession session, List<FinOpsPolicy> policies);
+
+    boolean requiresHumanApproval(AgentDecisionSession session, List<FinOpsPolicy> policies);
 }
