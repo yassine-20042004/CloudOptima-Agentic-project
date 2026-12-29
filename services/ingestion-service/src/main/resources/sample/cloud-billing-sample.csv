@@ -1,0 +1,7 @@
+externalResourceId,provider,nativeServiceType,region,accountId,owner,state,costAmount,currency,usageAmount,usageUnit,cpuPercent,memoryPercent,storageGb,networkMbps,attached,team,product,environment
+i-csv-aws-vm-01,AWS,AmazonEC2:m5.xlarge,eu-west-3,aws-batch-001,platform-sre,running,245.50,USD,720,Hours,48.2,61.0,120,210.5,true,core-platform,api-gateway,prod
+i-csv-aws-gpu-02,AWS,AmazonEC2:p4d.24xlarge,us-east-1,aws-batch-001,ml-research,running,3120.00,USD,96,Hours,6.5,14.2,500,55.0,true,ai-labs,inference,prod
+vol-csv-aws-disk-03,AWS,AmazonEBS:gp3,eu-west-3,aws-batch-001,data-ops,available,64.20,USD,600,GB-Mo,0.0,0.0,600,0.0,false,data-platform,analytics-lake,dev
+vm-csv-az-nc6-01,AZURE,Microsoft.Compute/virtualMachines:Standard_NC6,westeurope,az-batch-002,ml-ops,running,890.00,USD,310,Hours,43.0,57.5,384,195.0,true,ai-labs,vision-training,prod
+sql-csv-az-db-02,AZURE,Microsoft.Sql/servers/databases:GP_Gen5_4,francecentral,az-batch-002,finops-dba,online,615.75,USD,720,Hours,39.4,66.0,512,172.3,true,erp-core,ledger-sql,prod
+pip-csv-az-ip-03,AZURE,Microsoft.Network/publicIPAddresses,westeurope,az-batch-002,netops,unassociated,24.00,USD,720,Hours,0.0,0.0,0,0.0,false,netops,edge-gateway,staging

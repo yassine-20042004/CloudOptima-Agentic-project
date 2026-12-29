@@ -2,12 +2,15 @@ package com.cloudoptima.ingestion.controller;
 
 import com.cloudoptima.ingestion.dto.AutoCollectConfigDto;
 import com.cloudoptima.ingestion.dto.CollectionTriggerRequest;
+import com.cloudoptima.ingestion.dto.CsvBatchJobResponse;
+import com.cloudoptima.ingestion.dto.CsvBatchTriggerRequest;
 import com.cloudoptima.ingestion.dto.IngestionSummaryResponse;
 import com.cloudoptima.ingestion.dto.RawCloudBillingDto;
 import com.cloudoptima.ingestion.model.IngestionCheckpoint;
 import com.cloudoptima.ingestion.model.IngestionCollectionHistory;
 import com.cloudoptima.ingestion.model.NormalizedResourceRecord;
 import com.cloudoptima.ingestion.service.AutoCollectionSchedulerService;
+import com.cloudoptima.ingestion.service.CsvBatchJobService;
 import com.cloudoptima.ingestion.service.IngestionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +28,7 @@ public class IngestionController {
 
     private final IngestionService ingestionService;
     private final AutoCollectionSchedulerService autoCollectionSchedulerService;
+    private final CsvBatchJobService csvBatchJobService;
 
     @PostMapping("/collect")
     public ResponseEntity<Map<String, Object>> triggerCollection(@Valid @RequestBody CollectionTriggerRequest request) {
@@ -86,5 +90,12 @@ public class IngestionController {
     @PutMapping("/auto-collect")
     public ResponseEntity<AutoCollectConfigDto> updateAutoCollectConfig(@RequestBody AutoCollectConfigDto request) {
         return ResponseEntity.ok(autoCollectionSchedulerService.updateConfig(request));
+    }
+
+    @PostMapping("/batch/csv")
+    public ResponseEntity<CsvBatchJobResponse> runCsvBatch(@RequestBody(required = false) CsvBatchTriggerRequest request) {
+        String filePath = request != null ? request.getFilePath() : null;
+        String jobKey = request != null ? request.getJobKey() : null;
+        return ResponseEntity.ok(csvBatchJobService.runCsvImport(filePath, jobKey));
     }
 }

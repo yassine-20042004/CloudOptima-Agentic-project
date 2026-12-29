@@ -51,6 +51,7 @@ public class NormalizedResourceRecord {
     private Double cpuUtilization;
     private Double memoryUtilization;
     private Double storageGb;
+    private Double networkMbps;
     private Boolean attached;
 
     @Column(nullable = false, unique = true)

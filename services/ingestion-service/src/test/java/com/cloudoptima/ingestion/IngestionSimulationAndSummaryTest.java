@@ -3,6 +3,7 @@ package com.cloudoptima.ingestion;
 import com.cloudoptima.ingestion.connector.impl.AwsBillingConnectorImpl;
 import com.cloudoptima.ingestion.connector.impl.AzureBillingConnectorImpl;
 import com.cloudoptima.ingestion.dto.IngestionSummaryResponse;
+import com.cloudoptima.ingestion.dto.NormalizedCostEvent;
 import com.cloudoptima.ingestion.dto.RawCloudBillingDto;
 import com.cloudoptima.ingestion.exception.GlobalExceptionHandler;
 import com.cloudoptima.ingestion.exception.IngestionException;
@@ -25,13 +26,18 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class IngestionSimulationAndSummaryTest {
@@ -191,5 +197,84 @@ class IngestionSimulationAndSummaryTest {
         assertEquals(2L, service.getRecordById(2L).getId());
         assertThrows(ResourceNotFoundException.class, () -> service.getRecordById(999L));
         assertThrows(IngestionException.class, () -> service.getRecordById(0L));
+    }
+
+    @Test
+    void networkMetricIsSimulatedWithStableProfilesNormalizedUpdatedAndPublished() {
+        AwsBillingConnectorImpl aws = new AwsBillingConnectorImpl();
+        AzureBillingConnectorImpl azure = new AzureBillingConnectorImpl();
+        CanonicalDataNormalizerImpl normalizer = new CanonicalDataNormalizerImpl();
+
+        List<RawCloudBillingDto> all = new java.util.ArrayList<>();
+        all.addAll(aws.fetchBillingAndMetrics("aws-prod-101", null));
+        all.addAll(azure.fetchBillingAndMetrics("az-sub-202", null));
+
+        Set<String> inactiveIds = Set.of("vol-08812bc91a7745001", "vm-legacy-01", "disk-archive-04", "pip-orphan-07");
+        for (RawCloudBillingDto raw : all) {
+            assertNotNull(raw.getNetworkMbps(), "networkMbps must be set for " + raw.getExternalResourceId());
+            boolean isInactive = inactiveIds.stream().anyMatch(id -> raw.getExternalResourceId().contains(id));
+            if (isInactive) {
+                assertEquals(0.0, raw.getNetworkMbps(), "Inactive resource must keep 0.0 networkMbps: " + raw.getExternalResourceId());
+            } else {
+                assertTrue(raw.getNetworkMbps() > 0.0, "Active resource must have positive networkMbps: " + raw.getExternalResourceId());
+            }
+            NormalizedResourceRecord normalized = normalizer.normalize(raw);
+            assertEquals(raw.getNetworkMbps(), normalized.getNetworkMbps());
+        }
+
+        // Verify persistence update and Kafka event carry networkMbps
+        Map<String, NormalizedResourceRecord> store = new LinkedHashMap<>();
+        NormalizedResourceRepository resourceRepository = mock(NormalizedResourceRepository.class);
+        when(resourceRepository.findByIdempotencyKey(anyString()))
+                .thenAnswer(inv -> Optional.ofNullable(store.get(inv.getArgument(0))));
+        when(resourceRepository.save(any(NormalizedResourceRecord.class)))
+                .thenAnswer(inv -> {
+                    NormalizedResourceRecord rec = inv.getArgument(0);
+                    if (rec.getId() == null) {
+                        rec.setId((long) (store.size() + 1));
+                    }
+                    store.put(rec.getIdempotencyKey(), rec);
+                    return rec;
+                });
+
+        IngestionKafkaProducer kafkaProducer = mock(IngestionKafkaProducer.class);
+        IngestionServiceImpl service = new IngestionServiceImpl(
+                List.of(),
+                normalizer,
+                resourceRepository,
+                mock(IngestionCheckpointRepository.class),
+                kafkaProducer,
+                mock(IngestionRabbitProducer.class),
+                mock(IngestionHistoryService.class)
+        );
+
+        RawCloudBillingDto first = RawCloudBillingDto.builder()
+                .externalResourceId("i-net-01")
+                .provider(CloudProvider.AWS)
+                .nativeServiceType("AmazonEC2:m5.large")
+                .region("eu-west-3")
+                .costAmount(100.0)
+                .networkMbps(120.5)
+                .build();
+        RawCloudBillingDto second = RawCloudBillingDto.builder()
+                .externalResourceId("i-net-01")
+                .provider(CloudProvider.AWS)
+                .nativeServiceType("AmazonEC2:m5.large")
+                .region("eu-west-3")
+                .costAmount(130.0)
+                .networkMbps(245.8)
+                .build();
+
+        service.ingestSinglePayload(first);
+        NormalizedResourceRecord updated = service.ingestSinglePayload(second);
+        assertEquals(245.8, updated.getNetworkMbps());
+
+        org.mockito.ArgumentCaptor<NormalizedCostEvent> createdCaptor = org.mockito.ArgumentCaptor.forClass(NormalizedCostEvent.class);
+        verify(kafkaProducer).publishNormalizedCostEvent(createdCaptor.capture());
+        assertEquals(120.5, createdCaptor.getValue().getNetworkMbps());
+
+        org.mockito.ArgumentCaptor<NormalizedCostEvent> updatedCaptor = org.mockito.ArgumentCaptor.forClass(NormalizedCostEvent.class);
+        verify(kafkaProducer).publishUpdatedCostEvent(updatedCaptor.capture());
+        assertEquals(245.8, updatedCaptor.getValue().getNetworkMbps());
     }
 }

@@ -1,4 +1,8 @@
 spring:
+  batch:
+    jdbc:
+      initialize-schema: always
+      schema: classpath:batch/schema-postgresql-idempotent.sql
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:5432/${POSTGRES_DB:cloudoptima_ingestion}
     driver-class-name: org.postgresql.Driver

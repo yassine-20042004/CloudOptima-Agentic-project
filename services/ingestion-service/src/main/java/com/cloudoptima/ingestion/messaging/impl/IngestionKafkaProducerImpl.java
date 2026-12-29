@@ -21,6 +21,9 @@ public class IngestionKafkaProducerImpl implements IngestionKafkaProducer {
     @Value("${cloudoptima.kafka.topics.billing-normalized}")
     private String billingNormalizedTopic;
 
+    @Value("${cloudoptima.kafka.topics.billing-updated:cloudoptima.billing.updated}")
+    private String billingUpdatedTopic;
+
     @Value("${cloudoptima.kafka.topics.ingestion-status:cloudoptima.ingestion.status}")
     private String ingestionStatusTopic;
 
@@ -41,6 +44,27 @@ public class IngestionKafkaProducerImpl implements IngestionKafkaProducer {
             }
         } catch (Exception ex) {
             log.warn("Kafka broker unavailable during publish for resource [{}]: {}",
+                    event.getExternalResourceId(), ex.getMessage());
+        }
+    }
+
+    @Override
+    public void publishUpdatedCostEvent(NormalizedCostEvent event) {
+        try {
+            CompletableFuture<?> future = kafkaTemplate.send(billingUpdatedTopic, event.getExternalResourceId(), event);
+            if (future != null) {
+                future.whenComplete((res, ex) -> {
+                    if (ex != null) {
+                        log.warn("Kafka broker unavailable while publishing cost update to [{}] for resource [{}]: {}",
+                                billingUpdatedTopic, event.getExternalResourceId(), ex.getMessage());
+                    } else {
+                        log.info("Kafka cost update published to [{}] for resource [{}] (idempotencyKey=[{}], billingAmount=[{}])",
+                                billingUpdatedTopic, event.getExternalResourceId(), event.getIdempotencyKey(), event.getBillingAmount());
+                    }
+                });
+            }
+        } catch (Exception ex) {
+            log.warn("Kafka broker unavailable during cost update publish for resource [{}]: {}",
                     event.getExternalResourceId(), ex.getMessage());
         }
     }
