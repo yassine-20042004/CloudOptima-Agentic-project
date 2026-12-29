@@ -10,5 +10,7 @@ public interface IngestionKafkaProducer {
 
     void publishNormalizedCostEvent(NormalizedCostEvent event);
 
+    void publishUpdatedCostEvent(NormalizedCostEvent event);
+
     void publishIngestionStatus(IngestionStatusEvent event);
 }

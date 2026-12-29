@@ -61,6 +61,7 @@ public class CanonicalDataNormalizerImpl implements CanonicalDataNormalizer {
                 .cpuUtilization(rawDto.getCpuPercent() != null ? rawDto.getCpuPercent() : 0.0)
                 .memoryUtilization(rawDto.getMemoryPercent() != null ? rawDto.getMemoryPercent() : 0.0)
                 .storageGb(rawDto.getStorageGb() != null ? rawDto.getStorageGb() : 0.0)
+                .networkMbps(rawDto.getNetworkMbps() != null ? rawDto.getNetworkMbps() : 0.0)
                 .attached(rawDto.getAttached() != null ? rawDto.getAttached() : Boolean.TRUE)
                 .idempotencyKey(idempotencyKey)
                 .checkpointToken(rawDto.getCheckpointToken())

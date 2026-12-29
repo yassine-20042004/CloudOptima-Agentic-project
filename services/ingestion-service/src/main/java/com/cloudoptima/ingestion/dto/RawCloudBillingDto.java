@@ -30,6 +30,7 @@ public class RawCloudBillingDto {
     private Double cpuPercent;
     private Double memoryPercent;
     private Double storageGb;
+    private Double networkMbps;
     private Boolean attached;
     private Map<String, String> rawTags;
     private String checkpointToken;

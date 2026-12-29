@@ -12,6 +12,9 @@ public class KafkaConfig {
     @Value("${cloudoptima.kafka.topics.billing-normalized}")
     private String billingNormalizedTopic;
 
+    @Value("${cloudoptima.kafka.topics.billing-updated:cloudoptima.billing.updated}")
+    private String billingUpdatedTopic;
+
     @Value("${cloudoptima.kafka.topics.metrics-raw}")
     private String metricsRawTopic;
 
@@ -24,6 +27,14 @@ public class KafkaConfig {
     @Bean
     public NewTopic billingNormalizedTopic() {
         return TopicBuilder.name(billingNormalizedTopic)
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic billingUpdatedTopic() {
+        return TopicBuilder.name(billingUpdatedTopic)
                 .partitions(3)
                 .replicas(1)
                 .build();

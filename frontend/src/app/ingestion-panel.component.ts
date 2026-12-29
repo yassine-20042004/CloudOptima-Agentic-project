@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { forkJoin, interval } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 type CloudProvider = 'AWS' | 'AZURE';
@@ -28,6 +28,7 @@ interface NormalizedResourceRecord {
   cpuUtilization: number;
   memoryUtilization: number;
   storageGb: number;
+  networkMbps?: number | null;
   attached: boolean;
   idempotencyKey: string;
   checkpointToken: string;
@@ -174,6 +175,33 @@ const UNIT_LABELS: Record<string, string> = {
       height: 8px;
       border-radius: 50%;
       background: var(--amber);
+    }
+    .ing-refresh-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: var(--emerald-soft);
+      color: var(--emerald-dark);
+      border: 1px solid var(--emerald-border);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .ing-refresh-meta.is-paused {
+      background: var(--surface-subtle);
+      color: var(--text-muted);
+      border-color: var(--border);
+    }
+    .ing-refresh-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+    }
+    .ing-refresh-meta.is-paused .ing-refresh-dot {
+      background: #a5b4ae;
     }
     .ing-bar {
       display: flex;
@@ -480,11 +508,18 @@ const UNIT_LABELS: Record<string, string> = {
         <p class="page-subtitle">Collecte mensuelle normalisée AWS &amp; Azure ({{ currentMonth }}) — 1 fiche la plus récente par ressource.</p>
       </div>
       <div class="heading-actions">
+        <span class="ing-refresh-meta" [class.is-paused]="paused()">
+          <span class="ing-refresh-dot"></span>
+          Dernière mise à jour : {{ lastUpdated() || '—' }}
+        </span>
+        <button type="button" class="filter-button" style="height: 36px;" (click)="togglePause()">
+          {{ paused() ? 'Reprendre' : 'Pause' }}
+        </button>
         <span class="ing-sim-pill" title="Aucun compte cloud réel n'est interrogé">
           <span class="ing-sim-dot"></span>
           Données simulées
         </span>
-        <button type="button" class="refresh-button" [disabled]="loading()" (click)="loadAll()">
+        <button type="button" class="refresh-button" [disabled]="loading()" (click)="loadAll(false)">
           <svg viewBox="0 0 20 20" fill="none">
             <path d="M16.5 8A6.7 6.7 0 0 0 4.7 5.5L3 7m0 0V3.5M3 7h3.5M3.5 12a6.7 6.7 0 0 0 11.8 2.5L17 13m0 0v3.5M17 13h-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
@@ -951,6 +986,7 @@ const UNIT_LABELS: Record<string, string> = {
                 <div><dt>CPU</dt><dd>{{ isCpuTracked(rec.resourceType) ? (rec.cpuUtilization.toFixed(1) + ' %') : 'N/A' }}</dd></div>
                 <div><dt>Mémoire (RAM)</dt><dd>{{ isCpuTracked(rec.resourceType) ? (rec.memoryUtilization.toFixed(1) + ' %') : 'N/A' }}</dd></div>
                 <div><dt>Stockage</dt><dd>{{ rec.storageGb.toFixed(0) }} Go</dd></div>
+                <div><dt>Réseau</dt><dd>{{ formatNetwork(rec) }}</dd></div>
                 <div><dt>Usage</dt><dd>{{ rec.usageQuantity.toFixed(0) }} {{ translateUnit(rec.usageUnit) }}</dd></div>
                 <div class="full"><dt>Dernière collecte</dt><dd>{{ formatDate(rec.collectedAt) }}</dd></div>
                 <div class="full"><dt>Token checkpoint</dt><dd class="ing-mono">{{ rec.checkpointToken || '—' }}</dd></div>
@@ -972,6 +1008,8 @@ export class IngestionPanelComponent implements OnInit {
   readonly subView = signal<SubView>('dashboard');
   readonly loading = signal(true);
   readonly collecting = signal(false);
+  readonly paused = signal(false);
+  readonly lastUpdated = signal<string | null>(null);
   readonly error = signal('');
   readonly successMessage = signal('');
 
@@ -1127,13 +1165,26 @@ export class IngestionPanelComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadAll();
+    this.loadAll(false);
     this.loadAutoCollect();
+    interval(5000)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (!this.paused() && !this.collecting()) {
+          this.loadAll(true);
+        }
+      });
+  }
+
+  togglePause(): void {
+    this.paused.update(p => !p);
   }
 
   loadAll(silent = false): void {
-    if (!silent) this.loading.set(true);
-    this.error.set('');
+    if (!silent) {
+      this.loading.set(true);
+      this.error.set('');
+    }
 
     forkJoin({
       records: this.http.get<NormalizedResourceRecord[]>(`${this.baseUrl}/records/current-month`),
@@ -1146,6 +1197,7 @@ export class IngestionPanelComponent implements OnInit {
           this.records.set(Array.isArray(data.records) ? data.records : []);
           this.checkpoints.set(Array.isArray(data.checkpoints) ? data.checkpoints : []);
           this.history.set(Array.isArray(data.history) ? data.history : []);
+          this.lastUpdated.set(new Date().toLocaleTimeString('fr-FR'));
           this.loading.set(false);
         },
         error: err => {
@@ -1269,7 +1321,7 @@ export class IngestionPanelComponent implements OnInit {
       const s = String(v ?? '');
       return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const headers = ['ID Ressource', 'Cloud', 'Type', 'État', 'Équipe', 'Produit', 'Environnement', 'Propriétaire', 'Région', 'CPU (%)', 'RAM (%)', 'Stockage (Go)', 'Usage', 'Unité', 'Attaché', 'Alerte', 'Coût mensuel', 'Devise', 'Date collecte'];
+    const headers = ['ID Ressource', 'Cloud', 'Type', 'État', 'Équipe', 'Produit', 'Environnement', 'Propriétaire', 'Région', 'CPU (%)', 'RAM (%)', 'Stockage (Go)', 'Réseau (Mbps)', 'Usage', 'Unité', 'Attaché', 'Alerte', 'Coût mensuel', 'Devise', 'Date collecte'];
     const lines = rows.map(r => {
       const alerts: string[] = [];
       if (this.isLowCpu(r)) alerts.push('Peu utilisé');
@@ -1278,7 +1330,7 @@ export class IngestionPanelComponent implements OnInit {
         r.externalResourceId, r.provider, this.translateType(r.resourceType), this.translateState(r.resourceState),
         r.teamTag || 'non-assigné', r.productTag || '', this.translateEnv(r.environmentTag), this.translateOwner(r.owner),
         r.region, Number(r.cpuUtilization ?? 0).toFixed(1), Number(r.memoryUtilization ?? 0).toFixed(1),
-        Number(r.storageGb ?? 0).toFixed(0), Number(r.usageQuantity ?? 0).toFixed(0), this.translateUnit(r.usageUnit),
+        Number(r.storageGb ?? 0).toFixed(0), Number(r.networkMbps ?? 0).toFixed(1), Number(r.usageQuantity ?? 0).toFixed(0), this.translateUnit(r.usageUnit),
         r.attached ? 'Oui' : 'Non', alerts.join(' / ') || 'OK', Number(r.billingAmount ?? 0).toFixed(2),
         r.currency || 'USD', r.collectedAt || ''
       ].map(esc).join(';');
@@ -1330,6 +1382,10 @@ export class IngestionPanelComponent implements OnInit {
     const usage = `${Number(r.usageQuantity ?? 0).toFixed(0)} ${this.translateUnit(r.usageUnit)}`.trim();
     return Number(r.storageGb ?? 0) > 0 ? `${Number(r.storageGb).toFixed(0)} Go • ${usage}` : usage;
   }
+  formatNetwork(r: NormalizedResourceRecord): string {
+    if (r.networkMbps == null) return '—';
+    return `${Number(r.networkMbps).toFixed(1)} Mbps`;
+  }
   formatMoney(amount: number | null | undefined, currency = 'USD'): string {
     return new Intl.NumberFormat('fr-FR', {
       style: 'currency', currency: currency || 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2
@@ -1344,7 +1400,7 @@ export class IngestionPanelComponent implements OnInit {
 
   private extractError(err: unknown, fallback: string): string {
     if (err instanceof HttpErrorResponse) {
-      if (err.status === 0) return 'Impossible de joindre le service d\'ingestion via la Gateway (:8080).';
+      if (err.status === 0) return 'Impossible de joindre le service d\'ingestion via la Gateway (:8090).';
       if (err.error && typeof err.error === 'object' && typeof err.error.message === 'string' && err.error.message.trim()) {
         return err.error.message;
       }

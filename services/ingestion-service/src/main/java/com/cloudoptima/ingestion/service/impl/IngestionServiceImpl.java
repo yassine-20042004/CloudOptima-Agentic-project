@@ -132,20 +132,33 @@ public class IngestionServiceImpl implements IngestionService {
                 resourceRepository.findByIdempotencyKey(normalized.getIdempotencyKey());
         if (existingOpt.isPresent()) {
             NormalizedResourceRecord existing = existingOpt.get();
-            existing.setBillingAmount(normalized.getBillingAmount());
+            Double previousCost = existing.getBillingAmount();
+            Double newCost = normalized.getBillingAmount();
+            boolean costChanged = hasCostChanged(previousCost, newCost);
+
+            existing.setBillingAmount(newCost);
             existing.setCurrency(normalized.getCurrency());
             existing.setUsageQuantity(normalized.getUsageQuantity());
             existing.setUsageUnit(normalized.getUsageUnit());
             existing.setCpuUtilization(normalized.getCpuUtilization());
             existing.setMemoryUtilization(normalized.getMemoryUtilization());
             existing.setStorageGb(normalized.getStorageGb());
+            existing.setNetworkMbps(normalized.getNetworkMbps());
             existing.setAttached(normalized.getAttached());
             existing.setResourceState(normalized.getResourceState());
             existing.setCheckpointToken(normalized.getCheckpointToken());
             existing.setCollectedAt(normalized.getCollectedAt());
-            log.debug("Updated existing ingestion record via idempotency key [{}] without republishing to Kafka",
-                    normalized.getIdempotencyKey());
-            return resourceRepository.save(existing);
+            NormalizedResourceRecord updated = resourceRepository.save(existing);
+
+            if (costChanged) {
+                log.debug("Cost changed for idempotency key [{}] ({} -> {}); publishing to billing.updated",
+                        updated.getIdempotencyKey(), previousCost, newCost);
+                kafkaProducer.publishUpdatedCostEvent(toKafkaEvent(updated));
+            } else {
+                log.debug("Updated existing ingestion record via idempotency key [{}] with unchanged cost ({}); no Kafka publish",
+                        updated.getIdempotencyKey(), newCost);
+            }
+            return updated;
         }
 
         NormalizedResourceRecord saved = resourceRepository.save(normalized);
@@ -224,6 +237,16 @@ public class IngestionServiceImpl implements IngestionService {
                 .build();
     }
 
+    private boolean hasCostChanged(Double previousCost, Double newCost) {
+        if (previousCost == null && newCost == null) {
+            return false;
+        }
+        if (previousCost == null || newCost == null) {
+            return true;
+        }
+        return Math.abs(previousCost - newCost) > 1e-6;
+    }
+
     private boolean isNewer(NormalizedResourceRecord candidate, NormalizedResourceRecord existing) {
         int cmp = candidate.getCollectedAt().compareTo(existing.getCollectedAt());
         if (cmp != 0) {
@@ -253,6 +276,7 @@ public class IngestionServiceImpl implements IngestionService {
                 .cpuUtilization(record.getCpuUtilization())
                 .memoryUtilization(record.getMemoryUtilization())
                 .storageGb(record.getStorageGb())
+                .networkMbps(record.getNetworkMbps())
                 .attached(record.getAttached())
                 .idempotencyKey(record.getIdempotencyKey())
                 .collectedAt(record.getCollectedAt())

@@ -4,6 +4,11 @@ server:
 spring:
   application:
     name: ingestion-service
+  batch:
+    job:
+      enabled: false
+    jdbc:
+      initialize-schema: embedded
   datasource:
     url: jdbc:h2:mem:ingestiondb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
     driver-class-name: org.h2.Driver
@@ -56,6 +61,9 @@ eureka:
 
 cloudoptima:
   ingestion:
+    batch:
+      chunk-size: ${INGESTION_BATCH_CHUNK_SIZE:2}
+      default-csv-path: classpath:sample/cloud-billing-sample.csv
     auto-collect:
       enabled: ${AUTO_COLLECT_ENABLED:false}
       interval-minutes: ${AUTO_COLLECT_INTERVAL_MINUTES:5}
@@ -64,6 +72,7 @@ cloudoptima:
   kafka:
     topics:
       billing-normalized: cloudoptima.billing.normalized
+      billing-updated: cloudoptima.billing.updated
       metrics-raw: cloudoptima.metrics.raw
       ingestion-dlq: cloudoptima.ingestion.dlq
       ingestion-status: cloudoptima.ingestion.status

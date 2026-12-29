@@ -25,6 +25,7 @@ public class NormalizedCostEvent {
     private Double cpuUtilization;
     private Double memoryUtilization;
     private Double storageGb;
+    private Double networkMbps;
     private Boolean attached;
     private String idempotencyKey;
     private Instant collectedAt;
