@@ -1,15 +1,24 @@
 spring:
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:5432/${POSTGRES_DB:cloudoptima_agent}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:cloudoptima}
     driver-class-name: org.postgresql.Driver
     username: ${POSTGRES_USER:cloudoptima}
     password: ${POSTGRES_PASSWORD:cloudoptima}
   jpa:
+    hibernate:
+      ddl-auto: update
     database-platform: org.hibernate.dialect.PostgreSQLDialect
   kafka:
+    admin:
+      auto-create: true
     listener:
       auto-startup: true
   rabbitmq:
     listener:
       simple:
         auto-startup: true
+
+management:
+  health:
+    rabbit:
+      enabled: true
