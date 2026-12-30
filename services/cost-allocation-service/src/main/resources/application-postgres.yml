@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:5432/${POSTGRES_DB:cloudoptima_cost}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:cloudoptima}
     driver-class-name: org.postgresql.Driver
     username: ${POSTGRES_USER:cloudoptima}
     password: ${POSTGRES_PASSWORD:cloudoptima}
@@ -8,8 +8,8 @@ spring:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
   kafka:
     listener:
-      auto-startup: true
+      auto-startup: ${KAFKA_AUTO_STARTUP:false}
   rabbitmq:
     listener:
       simple:
-        auto-startup: true
+        auto-startup: ${RABBITMQ_AUTO_STARTUP:false}

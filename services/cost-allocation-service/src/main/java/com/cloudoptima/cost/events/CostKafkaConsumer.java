@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * Optional Kafka consumer listening for normalized cost events emitted by ingestion-service.
  */
-@Component
+@Component("costEventsKafkaConsumer")
 @ConditionalOnProperty(name = "cloudoptima.cost.kafka.enabled", havingValue = "true")
 public class CostKafkaConsumer {
 

@@ -22,7 +22,7 @@ import java.time.Instant;
  */
 @Entity
 @Table(
-        name = "cost_allocations",
+        name = "cost_allocation_lines",
         indexes = {
                 @Index(name = "idx_allocations_team", columnList = "team"),
                 @Index(name = "idx_allocations_cost_center", columnList = "costCenterCode"),

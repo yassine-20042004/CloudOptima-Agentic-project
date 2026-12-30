@@ -1,6 +1,7 @@
 package com.cloudoptima.agent.controller;
 
 import com.cloudoptima.agent.dto.*;
+import com.cloudoptima.agent.gemini.GeminiCommitteeOrchestratorClient;
 import com.cloudoptima.agent.model.AgentDecisionSession;
 import com.cloudoptima.agent.model.CommitteeDiscussionMessage;
 import com.cloudoptima.agent.model.FinOpsPolicy;
@@ -12,15 +13,33 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/agent")
 public class AgentOrchestratorController {
 
     private final AgentOrchestratorService orchestratorService;
+    private final GeminiCommitteeOrchestratorClient geminiClient;
 
-    public AgentOrchestratorController(AgentOrchestratorService orchestratorService) {
+    public AgentOrchestratorController(
+            AgentOrchestratorService orchestratorService,
+            GeminiCommitteeOrchestratorClient geminiClient) {
         this.orchestratorService = orchestratorService;
+        this.geminiClient = geminiClient;
+    }
+
+    @GetMapping("/gemini/status")
+    public ResponseEntity<Map<String, Object>> getGeminiStatus() {
+        return ResponseEntity.ok(geminiClient.getStatus());
+    }
+
+    @PostMapping("/gemini/config")
+    public ResponseEntity<Map<String, Object>> configureGemini(@RequestBody Map<String, Object> body) {
+        String apiKey = body.get("apiKey") instanceof String s ? s : null;
+        String model = body.get("model") instanceof String s ? s : null;
+        Boolean enabled = body.get("enabled") instanceof Boolean b ? b : null;
+        return ResponseEntity.ok(geminiClient.updateConfig(apiKey, model, enabled));
     }
 
     @PostMapping("/propose")

@@ -43,8 +43,8 @@ import java.util.List;
 /**
  * REST endpoints for cost center management, allocation rules, cost ingestion, and showback reporting.
  */
-@RestController
-@RequestMapping("/api/cost")
+@RestController("costAllocationV2Controller")
+@RequestMapping("/api/cost/v2")
 @Tag(name = "Cost Allocation", description = "Multi-cloud cost allocation, smart tagging, and showback API")
 public class CostAllocationController {
 

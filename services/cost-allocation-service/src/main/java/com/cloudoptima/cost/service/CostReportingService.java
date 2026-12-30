@@ -17,7 +17,7 @@ import com.cloudoptima.cost.domain.TagComplianceStatus;
 import com.cloudoptima.cost.domain.TrendGranularity;
 import com.cloudoptima.cost.model.TagResolution;
 import com.cloudoptima.cost.repository.CloudCostRecordRepository;
-import com.cloudoptima.cost.repository.CostAllocationRepository;
+import com.cloudoptima.cost.repository.CostAllocationEntityRepository;
 import com.cloudoptima.cost.repository.CostCenterRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,7 +45,7 @@ public class CostReportingService {
 
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
 
-    private final CostAllocationRepository allocationRepository;
+    private final CostAllocationEntityRepository allocationRepository;
     private final CloudCostRecordRepository costRecordRepository;
     private final CostCenterRepository costCenterRepository;
     private final CostAllocationEngineService engineService;
@@ -53,7 +53,7 @@ public class CostReportingService {
     private final JsonHelper jsonHelper;
 
     public CostReportingService(
-            CostAllocationRepository allocationRepository,
+            CostAllocationEntityRepository allocationRepository,
             CloudCostRecordRepository costRecordRepository,
             CostCenterRepository costCenterRepository,
             CostAllocationEngineService engineService,

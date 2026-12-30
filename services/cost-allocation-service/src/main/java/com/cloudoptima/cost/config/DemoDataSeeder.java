@@ -4,17 +4,14 @@ import com.cloudoptima.cost.dto.NormalizedCostEvent;
 import com.cloudoptima.cost.dto.TeamBudgetRequest;
 import com.cloudoptima.cost.service.CostAllocationService;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.UUID;
 
-/** Seeds a month of sample cloud spend for the Angular dashboard. */
+/** Seeds an initial 30-day multi-cloud dataset when the cost_allocations table is empty. */
 @Component
-@Profile("demo")
 public class DemoDataSeeder implements CommandLineRunner {
 
     private final CostAllocationService costAllocationService;

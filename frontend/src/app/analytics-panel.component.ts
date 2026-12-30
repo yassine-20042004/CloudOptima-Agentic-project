@@ -362,7 +362,14 @@ interface ModelEvaluationReport {
         </div>
         <div class="table-actions">
           <label class="group-select">
-            <select [ngModel]="severityFilter()" (ngModelChange)="severityFilter.set($event)">
+            <select [ngModel]="anomalyPageSize()" (ngModelChange)="setAnomalyPageSize(+$event)" aria-label="Anomalies per page">
+              @for (size of pageSizeOptions; track size) {
+                <option [value]="size">{{ size }} / page</option>
+              }
+            </select>
+          </label>
+          <label class="group-select">
+            <select [ngModel]="severityFilter()" (ngModelChange)="setSeverityFilter($event)">
               <option value="">All severities</option>
               <option value="CRITICAL">Critical</option>
               <option value="HIGH">High</option>
@@ -385,7 +392,7 @@ interface ModelEvaluationReport {
             </tr>
           </thead>
           <tbody>
-            @for (a of filteredAnomalies(); track a.id) {
+            @for (a of paginatedAnomalies(); track a.id) {
               <tr>
                 <td>
                   <span class="resource-mark" [class.azure-mark]="a.provider === 'AZURE'">{{ a.provider === 'AZURE' ? 'A' : '⌘' }}</span>
@@ -422,6 +429,30 @@ interface ModelEvaluationReport {
           </tbody>
         </table>
       </div>
+      @if (filteredAnomalies().length > 0) {
+        <div class="pagination-bar">
+          <span class="pagination-info">
+            Showing <strong>{{ anomalyStartIndex() }}–{{ anomalyEndIndex() }}</strong> of <strong>{{ filteredAnomalies().length }}</strong> anomalies
+          </span>
+          <div class="pagination-controls">
+            <button type="button" class="page-btn" (click)="goToAnomalyPage(anomalyPage() - 1)" [disabled]="anomalyPage() <= 1">
+              ‹ Prev
+            </button>
+            @for (item of anomalyPageNumbers(); track $index) {
+              @if (item === -1) {
+                <span class="page-ellipsis">…</span>
+              } @else {
+                <button type="button" class="page-btn" [class.active]="item === anomalyPage()" (click)="goToAnomalyPage(item)">
+                  {{ item }}
+                </button>
+              }
+            }
+            <button type="button" class="page-btn" (click)="goToAnomalyPage(anomalyPage() + 1)" [disabled]="anomalyPage() >= anomalyTotalPages()">
+              Next ›
+            </button>
+          </div>
+        </div>
+      }
     </section>
 
     <!-- Orphans & Rightsizing Table -->
@@ -432,7 +463,14 @@ interface ModelEvaluationReport {
           <h2>Orphan resources & rightsizing recommendations</h2>
         </div>
         <div class="table-actions">
-          <button class="filter-button" [class.btn-active]="orphansOnly()" (click)="orphansOnly.set(!orphansOnly())">
+          <label class="group-select">
+            <select [ngModel]="recPageSize()" (ngModelChange)="setRecPageSize(+$event)" aria-label="Recommendations per page">
+              @for (size of pageSizeOptions; track size) {
+                <option [value]="size">{{ size }} / page</option>
+              }
+            </select>
+          </label>
+          <button class="filter-button" [class.btn-active]="orphansOnly()" (click)="toggleOrphansOnly()">
             {{ orphansOnly() ? 'Showing orphans only' : 'Show orphans only' }}
           </button>
         </div>
@@ -450,7 +488,7 @@ interface ModelEvaluationReport {
             </tr>
           </thead>
           <tbody>
-            @for (r of filteredRecommendations(); track r.id) {
+            @for (r of paginatedRecommendations(); track r.id) {
               <tr>
                 <td>
                   <span class="resource-name">{{ r.resourceId }}<small>{{ r.provider }} · {{ r.resourceType }} · {{ r.team }}</small></span>
@@ -476,6 +514,30 @@ interface ModelEvaluationReport {
           </tbody>
         </table>
       </div>
+      @if (filteredRecommendations().length > 0) {
+        <div class="pagination-bar">
+          <span class="pagination-info">
+            Showing <strong>{{ recStartIndex() }}–{{ recEndIndex() }}</strong> of <strong>{{ filteredRecommendations().length }}</strong> recommendations
+          </span>
+          <div class="pagination-controls">
+            <button type="button" class="page-btn" (click)="goToRecPage(recPage() - 1)" [disabled]="recPage() <= 1">
+              ‹ Prev
+            </button>
+            @for (item of recPageNumbers(); track $index) {
+              @if (item === -1) {
+                <span class="page-ellipsis">…</span>
+              } @else {
+                <button type="button" class="page-btn" [class.active]="item === recPage()" (click)="goToRecPage(item)">
+                  {{ item }}
+                </button>
+              }
+            }
+            <button type="button" class="page-btn" (click)="goToRecPage(recPage() + 1)" [disabled]="recPage() >= recTotalPages()">
+              Next ›
+            </button>
+          </div>
+        </div>
+      }
     </section>
 
     <!-- Interactive Resource Analyzer (Demo tool) -->
@@ -560,7 +622,12 @@ export class AnalyticsPanelComponent implements OnInit {
   readonly lastUpdated = signal(new Date());
 
   readonly severityFilter = signal('');
+  readonly anomalyPage = signal(1);
+  readonly anomalyPageSize = signal(10);
+  readonly pageSizeOptions = [5, 10, 20, 50, 100];
   readonly orphansOnly = signal(false);
+  readonly recPage = signal(1);
+  readonly recPageSize = signal(10);
   readonly forecastTeam = signal('ai-labs');
   readonly selectedForecastIndex = signal(0);
 
@@ -672,15 +739,131 @@ export class AnalyticsPanelComponent implements OnInit {
     });
   }
 
+  setSeverityFilter(value: string): void {
+    this.severityFilter.set(value);
+    this.anomalyPage.set(1);
+  }
+
+  setAnomalyPageSize(size: number): void {
+    this.anomalyPageSize.set(size);
+    this.anomalyPage.set(1);
+  }
+
   filteredAnomalies(): AnomalyItem[] {
     const sev = this.severityFilter();
     return sev ? this.anomalies().filter(a => a.severity.toUpperCase() === sev) : this.anomalies();
+  }
+
+  anomalyTotalPages(): number {
+    const total = this.filteredAnomalies().length;
+    return Math.max(1, Math.ceil(total / this.anomalyPageSize()));
+  }
+
+  paginatedAnomalies(): AnomalyItem[] {
+    const all = this.filteredAnomalies();
+    const totalPages = Math.max(1, Math.ceil(all.length / this.anomalyPageSize()));
+    const page = Math.min(Math.max(1, this.anomalyPage()), totalPages);
+    const start = (page - 1) * this.anomalyPageSize();
+    return all.slice(start, start + this.anomalyPageSize());
+  }
+
+  anomalyStartIndex(): number {
+    const all = this.filteredAnomalies().length;
+    if (all === 0) return 0;
+    const page = Math.min(this.anomalyPage(), this.anomalyTotalPages());
+    return (page - 1) * this.anomalyPageSize() + 1;
+  }
+
+  anomalyEndIndex(): number {
+    const all = this.filteredAnomalies().length;
+    if (all === 0) return 0;
+    const page = Math.min(this.anomalyPage(), this.anomalyTotalPages());
+    return Math.min(all, page * this.anomalyPageSize());
+  }
+
+  goToAnomalyPage(page: number): void {
+    const clamped = Math.min(Math.max(1, page), this.anomalyTotalPages());
+    this.anomalyPage.set(clamped);
+  }
+
+  anomalyPageNumbers(): number[] {
+    const total = this.anomalyTotalPages();
+    const current = Math.min(this.anomalyPage(), total);
+    if (total <= 7) {
+      return Array.from({ length: total }, (_, i) => i + 1);
+    }
+    const pages: number[] = [1];
+    const start = Math.max(2, current - 1);
+    const end = Math.min(total - 1, current + 1);
+    if (start > 2) pages.push(-1);
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (end < total - 1) pages.push(-1);
+    pages.push(total);
+    return pages;
+  }
+
+  toggleOrphansOnly(): void {
+    this.orphansOnly.set(!this.orphansOnly());
+    this.recPage.set(1);
+  }
+
+  setRecPageSize(size: number): void {
+    this.recPageSize.set(size);
+    this.recPage.set(1);
   }
 
   filteredRecommendations(): RecommendationItem[] {
     return this.orphansOnly()
       ? this.recommendations().filter(r => r.orphanResource)
       : this.recommendations();
+  }
+
+  recTotalPages(): number {
+    const total = this.filteredRecommendations().length;
+    return Math.max(1, Math.ceil(total / this.recPageSize()));
+  }
+
+  paginatedRecommendations(): RecommendationItem[] {
+    const all = this.filteredRecommendations();
+    const totalPages = Math.max(1, Math.ceil(all.length / this.recPageSize()));
+    const page = Math.min(Math.max(1, this.recPage()), totalPages);
+    const start = (page - 1) * this.recPageSize();
+    return all.slice(start, start + this.recPageSize());
+  }
+
+  recStartIndex(): number {
+    const all = this.filteredRecommendations().length;
+    if (all === 0) return 0;
+    const page = Math.min(this.recPage(), this.recTotalPages());
+    return (page - 1) * this.recPageSize() + 1;
+  }
+
+  recEndIndex(): number {
+    const all = this.filteredRecommendations().length;
+    if (all === 0) return 0;
+    const page = Math.min(this.recPage(), this.recTotalPages());
+    return Math.min(all, page * this.recPageSize());
+  }
+
+  goToRecPage(page: number): void {
+    const clamped = Math.min(Math.max(1, page), this.recTotalPages());
+    this.recPage.set(clamped);
+  }
+
+  recPageNumbers(): number[] {
+    const total = this.recTotalPages();
+    const current = Math.min(this.recPage(), total);
+    if (total <= 7) {
+      return Array.from({ length: total }, (_, i) => i + 1);
+    }
+    const pages: number[] = [1];
+    const start = Math.max(2, current - 1);
+    const end = Math.min(total - 1, current + 1);
+    if (start > 2) pages.push(-1);
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (end < total - 1) pages.push(-1);
+    pages.push(total);
+    return pages;
   }
 
   activeForecast(): CostForecastItem | null {

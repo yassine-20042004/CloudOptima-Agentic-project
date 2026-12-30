@@ -18,8 +18,14 @@ public class CostKafkaProducerImpl implements CostKafkaProducer {
     @Value("${cloudoptima.kafka.topics.cost-allocated}")
     private String costAllocatedTopic;
 
+    @Value("${spring.kafka.listener.auto-startup:false}")
+    private boolean kafkaEnabled;
+
     @Override
     public void publishCostAllocated(CostAllocatedEvent event) {
+        if (!kafkaEnabled) {
+            return;
+        }
         try {
             kafkaTemplate.send(costAllocatedTopic, event.getTeam(), event);
             log.info("Kafka event published to [{}] for team [{}] resource [{}]",

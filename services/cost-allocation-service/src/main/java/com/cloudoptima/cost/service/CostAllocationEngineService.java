@@ -16,7 +16,7 @@ import com.cloudoptima.cost.model.SplitShare;
 import com.cloudoptima.cost.model.TagResolution;
 import com.cloudoptima.cost.repository.AllocationRuleRepository;
 import com.cloudoptima.cost.repository.CloudCostRecordRepository;
-import com.cloudoptima.cost.repository.CostAllocationRepository;
+import com.cloudoptima.cost.repository.CostAllocationEntityRepository;
 import com.cloudoptima.cost.repository.CostCenterRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -48,7 +48,7 @@ public class CostAllocationEngineService {
     private static final String DEFAULT_ENV = "unknown";
 
     private final CloudCostRecordRepository costRecordRepository;
-    private final CostAllocationRepository allocationRepository;
+    private final CostAllocationEntityRepository allocationRepository;
     private final AllocationRuleRepository ruleRepository;
     private final CostCenterRepository costCenterRepository;
     private final SmartTaggingService smartTaggingService;
@@ -58,7 +58,7 @@ public class CostAllocationEngineService {
 
     public CostAllocationEngineService(
             CloudCostRecordRepository costRecordRepository,
-            CostAllocationRepository allocationRepository,
+            CostAllocationEntityRepository allocationRepository,
             AllocationRuleRepository ruleRepository,
             CostCenterRepository costCenterRepository,
             SmartTaggingService smartTaggingService,

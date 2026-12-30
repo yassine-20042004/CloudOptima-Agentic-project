@@ -3,16 +3,30 @@ package com.cloudoptima.agent.committee.impl;
 import com.cloudoptima.agent.committee.CommitteeDeliberationEngine;
 import com.cloudoptima.agent.dto.AgentInterMessage;
 import com.cloudoptima.agent.dto.AnomalyDetectedEvent;
+import com.cloudoptima.agent.gemini.GeminiCommitteeOrchestratorClient;
 import com.cloudoptima.agent.model.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 @Component
 public class FinOpsCommitteeDeliberationEngineImpl implements CommitteeDeliberationEngine {
+
+    private final GeminiCommitteeOrchestratorClient geminiClient;
+
+    public FinOpsCommitteeDeliberationEngineImpl() {
+        this.geminiClient = null;
+    }
+
+    @Autowired
+    public FinOpsCommitteeDeliberationEngineImpl(GeminiCommitteeOrchestratorClient geminiClient) {
+        this.geminiClient = geminiClient;
+    }
 
     @Override
     public List<CommitteeDiscussionMessage> deliberate(
@@ -23,12 +37,42 @@ public class FinOpsCommitteeDeliberationEngineImpl implements CommitteeDeliberat
             boolean policyAllowed,
             boolean humanApprovalRequired) {
 
+        double blastRadius = session.getBlastRadiusScore() != null ? session.getBlastRadiusScore() : 0.0;
+
+        // Try Gemini AI Orchestrator first when configured; fall back transparently if unavailable
+        if (geminiClient != null && geminiClient.isReady()) {
+            Optional<GeminiCommitteeOrchestratorClient.GeminiDeliberationResult> aiResult =
+                    geminiClient.orchestrateDeliberation(
+                            costSituation, session, activePolicies, policyAllowed, humanApprovalRequired
+                    );
+            if (aiResult.isPresent()) {
+                GeminiCommitteeOrchestratorClient.GeminiDeliberationResult res = aiResult.get();
+                List<CommitteeDiscussionMessage> transcript = res.messages();
+                int votesFor = (int) transcript.stream()
+                        .filter(m -> m.getStance() == VoteType.APPROVE || m.getStance() == VoteType.APPROVE_WITH_CONDITIONS)
+                        .count();
+                int votesAgainst = (int) transcript.stream()
+                        .filter(m -> m.getStance() == VoteType.REJECT)
+                        .count();
+
+                session.setVotesFor(votesFor);
+                session.setVotesAgainst(votesAgainst);
+                session.setCommitteeConsensus(resolveConsensusLabel(
+                        policyAllowed, session.getExecutionMode(), humanApprovalRequired, blastRadius, votesFor, transcript.size()
+                ));
+                String aiSummary = res.executiveSummary() != null && !res.executiveSummary().isBlank()
+                        ? String.format("[Gemini AI · %s] %s", res.modelUsed(), res.executiveSummary())
+                        : String.format("[Gemini AI · %s] %s", res.modelUsed(), buildDiscussionSummary(session, transcript));
+                session.setDiscussionSummary(aiSummary);
+                return transcript;
+            }
+        }
+
         List<CommitteeDiscussionMessage> transcript = new ArrayList<>();
         String corrId = session.getCorrelationId();
         double actualCost = costSituation.getActualCost() != null ? costSituation.getActualCost() : 0.0;
         double expectedCost = costSituation.getExpectedCost() != null ? costSituation.getExpectedCost() : 0.0;
         double savings = session.getEstimatedMonthlySavings() != null ? session.getEstimatedMonthlySavings() : 0.0;
-        double blastRadius = session.getBlastRadiusScore() != null ? session.getBlastRadiusScore() : 0.0;
         String env = session.getEnvironment() != null ? session.getEnvironment() : "unknown";
         String severity = costSituation.getSeverity() != null ? costSituation.getSeverity() : "MEDIUM";
 

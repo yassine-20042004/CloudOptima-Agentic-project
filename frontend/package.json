@@ -17,6 +17,7 @@
     "@angular/forms": "^18.2.0",
     "@angular/platform-browser": "^18.2.0",
     "@angular/router": "^18.2.0",
+    "boopface": "^0.10.3",
     "lucide-angular": "^0.468.0",
     "rxjs": "~7.8.1",
     "tslib": "^2.6.2",

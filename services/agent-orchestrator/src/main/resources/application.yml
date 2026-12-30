@@ -61,6 +61,11 @@ eureka:
     prefer-ip-address: true
 
 cloudoptima:
+  gemini:
+    enabled: ${GEMINI_ENABLED:true}
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-flash-lite-latest}
+    timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:30}
   security:
     constitutional-secret: ${CONSTITUTIONAL_SECRET:CloudOptima-Constitutional-Key-2026}
   kafka:

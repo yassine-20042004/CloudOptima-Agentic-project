@@ -18,8 +18,9 @@
 param(
     [switch]$WithDocker,
     [switch]$SkipBuild,
+    [switch]$SkipFrontend,
     [switch]$SeparateWindows,
-    [string]$Profile = ""
+    [string]$SpringProfile = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,6 +29,21 @@ Set-Location $RootDir
 
 $LogsDir = Join-Path $RootDir "logs"
 $PidFile = Join-Path $RootDir ".cloudoptima.pids"
+$EnvFile = Join-Path $RootDir ".env"
+
+if (Test-Path $EnvFile) {
+    Get-Content $EnvFile | ForEach-Object {
+        $line = $_.Trim()
+        if ($line -and -not $line.StartsWith("#") -and $line.Contains("=")) {
+            $idx = $line.IndexOf("=")
+            $k = $line.Substring(0, $idx).Trim()
+            $v = $line.Substring($idx + 1).Trim().Trim('"').Trim("'")
+            if ($k -and $v -and -not [Environment]::GetEnvironmentVariable($k, "Process")) {
+                [Environment]::SetEnvironmentVariable($k, $v, "Process")
+            }
+        }
+    }
+}
 
 function Write-Info([string]$msg) {
     Write-Host "[CloudOptima] $msg" -ForegroundColor Cyan
@@ -130,15 +146,22 @@ if ($MvnCmd) {
     Write-Ok "Using Maven: $MvnCmd"
 }
 
-# 2. Determine Spring Profile
-if (-not $Profile) {
-    if ($WithDocker) {
-        $Profile = "postgres"
+# 2. Determine Spring Profile (auto-use PostgreSQL if running on localhost:5432 or -WithDocker)
+$PostgresRunning = Test-PortOpen -HostName "localhost" -Port 5432 -TimeoutMs 1000
+if (-not $SpringProfile) {
+    if ($WithDocker -or $PostgresRunning) {
+        $SpringProfile = "postgres"
     } else {
-        $Profile = "default"
+        $SpringProfile = "default"
     }
 }
-Write-Info "Active Spring profile: $Profile"
+if ($SpringProfile -eq "postgres") {
+    if (-not $env:POSTGRES_DB) { $env:POSTGRES_DB = "cloudoptima" }
+    if (-not $env:POSTGRES_USER) { $env:POSTGRES_USER = "cloudoptima" }
+    if (-not $env:POSTGRES_PASSWORD) { $env:POSTGRES_PASSWORD = "cloudoptima" }
+    Write-Ok "PostgreSQL detected/selected -> using database '$($env:POSTGRES_DB)' on localhost:5432"
+}
+Write-Info "Active Spring profile: $SpringProfile"
 
 # 3. Optional Docker Compose Infrastructure
 if ($WithDocker) {
@@ -187,8 +210,20 @@ function Start-Microservice([string]$Name, [string]$ModuleRelPath, [int]$Port, [
     }
 
     $argsList = @()
-    if ($ActiveProfile -and $ActiveProfile -ne "default" -and $Name -notin @("eureka-server", "api-gateway")) {
-        $argsList += "-Dspring.profiles.active=$ActiveProfile"
+    if ($Name -notin @("eureka-server", "api-gateway")) {
+        if ($ActiveProfile -and $ActiveProfile -ne "default") {
+            $argsList += "-Dspring.profiles.active=$ActiveProfile"
+        }
+        if ($ActiveProfile -eq "postgres") {
+            $argsList += "-DPOSTGRES_DB=$($env:POSTGRES_DB)"
+            $argsList += "-DPOSTGRES_USER=$($env:POSTGRES_USER)"
+            $argsList += "-DPOSTGRES_PASSWORD=$($env:POSTGRES_PASSWORD)"
+        }
+        if (-not $WithDocker) {
+            $argsList += "-Dspring.kafka.listener.auto-startup=false"
+            $argsList += "-Dspring.kafka.admin.auto-create=false"
+            $argsList += "-Dspring.rabbitmq.listener.simple.auto-startup=false"
+        }
     }
     $argsList += "-jar"
     $argsList += "`"$($jar.FullName)`""
@@ -209,31 +244,64 @@ function Start-Microservice([string]$Name, [string]$ModuleRelPath, [int]$Port, [
 # 6. Launch in dependency order
 "" | Set-Content -Path $PidFile
 
-Start-Microservice -Name "eureka-server" -ModuleRelPath "infrastructure\eureka-server" -Port 8761 -ActiveProfile $Profile | Out-Null
+Start-Microservice -Name "eureka-server" -ModuleRelPath "infrastructure\eureka-server" -Port 8761 -ActiveProfile $SpringProfile | Out-Null
 Wait-ForPort -Name "Eureka Server" -HostName "localhost" -Port 8761 -TimeoutSeconds 90 | Out-Null
 
-Start-Microservice -Name "ingestion-service" -ModuleRelPath "services\ingestion-service" -Port 8081 -ActiveProfile $Profile | Out-Null
-Start-Microservice -Name "cost-allocation-service" -ModuleRelPath "services\cost-allocation-service" -Port 8082 -ActiveProfile $Profile | Out-Null
-Start-Microservice -Name "analytics-service" -ModuleRelPath "services\analytics-service" -Port 8083 -ActiveProfile $Profile | Out-Null
-Start-Microservice -Name "agent-orchestrator" -ModuleRelPath "services\agent-orchestrator" -Port 8084 -ActiveProfile $Profile | Out-Null
-Start-Microservice -Name "api-gateway" -ModuleRelPath "infrastructure\api-gateway" -Port 8080 -ActiveProfile $Profile | Out-Null
+Start-Microservice -Name "ingestion-service" -ModuleRelPath "services\ingestion-service" -Port 8081 -ActiveProfile $SpringProfile | Out-Null
+Start-Microservice -Name "cost-allocation-service" -ModuleRelPath "services\cost-allocation-service" -Port 8082 -ActiveProfile $SpringProfile | Out-Null
+Start-Microservice -Name "analytics-service" -ModuleRelPath "services\analytics-service" -Port 8083 -ActiveProfile $SpringProfile | Out-Null
+Start-Microservice -Name "agent-orchestrator" -ModuleRelPath "services\agent-orchestrator" -Port 8084 -ActiveProfile $SpringProfile | Out-Null
+Start-Microservice -Name "api-gateway" -ModuleRelPath "infrastructure\api-gateway" -Port 8090 -ActiveProfile $SpringProfile | Out-Null
+
+# 7. Launch Angular Frontend
+$FrontendDir = Join-Path $RootDir "frontend"
+if (-not $SkipFrontend -and (Test-Path (Join-Path $FrontendDir "package.json"))) {
+    $npmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
+    if (-not $npmCmd) { $npmCmd = Get-Command npm -ErrorAction SilentlyContinue }
+    if ($npmCmd) {
+        if (-not (Test-Path (Join-Path $FrontendDir "node_modules"))) {
+            Write-Info "Installing frontend dependencies (npm install)..."
+            Push-Location $FrontendDir
+            & $npmCmd.Source install
+            Pop-Location
+        }
+        Write-Info "Starting Angular frontend (port 4200)..."
+        if ($SeparateWindows) {
+            $feProc = Start-Process -FilePath $npmCmd.Source -ArgumentList @("start") -WorkingDirectory $FrontendDir -PassThru
+        } else {
+            $feOut = Join-Path $LogsDir "frontend.out.log"
+            $feErr = Join-Path $LogsDir "frontend.err.log"
+            $feProc = Start-Process -FilePath $npmCmd.Source -ArgumentList @("start") -WorkingDirectory $FrontendDir -NoNewWindow -RedirectStandardOutput $feOut -RedirectStandardError $feErr -PassThru
+        }
+        Add-Content -Path $PidFile -Value "$($feProc.Id)|frontend|4200"
+    } else {
+        Write-Warn "npm not found in PATH; skipping Angular frontend startup."
+    }
+}
 
 Wait-ForPort -Name "ingestion-service" -HostName "localhost" -Port 8081 -TimeoutSeconds 90 | Out-Null
 Wait-ForPort -Name "cost-allocation-service" -HostName "localhost" -Port 8082 -TimeoutSeconds 90 | Out-Null
 Wait-ForPort -Name "analytics-service" -HostName "localhost" -Port 8083 -TimeoutSeconds 90 | Out-Null
 Wait-ForPort -Name "agent-orchestrator" -HostName "localhost" -Port 8084 -TimeoutSeconds 90 | Out-Null
-Wait-ForPort -Name "API Gateway" -HostName "localhost" -Port 8080 -TimeoutSeconds 90 | Out-Null
+Wait-ForPort -Name "API Gateway" -HostName "localhost" -Port 8090 -TimeoutSeconds 90 | Out-Null
+if (-not $SkipFrontend) {
+    Wait-ForPort -Name "Angular Frontend" -HostName "localhost" -Port 4200 -TimeoutSeconds 90 | Out-Null
+}
 
 Write-Host ""
 Write-Host "=================================================================" -ForegroundColor Green
 Write-Host " CloudOptima Agentic Platform is UP!" -ForegroundColor Green
 Write-Host "=================================================================" -ForegroundColor Green
-Write-Host " Web Console (API Gateway) : http://localhost:8080/"
+Write-Host " Angular Frontend          : http://localhost:4200/"
+Write-Host " API Gateway               : http://localhost:8090/"
 Write-Host " Eureka Service Registry   : http://localhost:8761/"
 Write-Host " Ingestion Swagger UI      : http://localhost:8081/api/ingestion/swagger-ui.html"
 Write-Host " Cost Allocation Swagger   : http://localhost:8082/api/cost/swagger-ui.html"
 Write-Host " Analytics Swagger UI      : http://localhost:8083/api/analytics/swagger-ui.html"
 Write-Host " Agent Orchestrator Swagger: http://localhost:8084/api/agent/swagger-ui.html"
+if ($SpringProfile -eq "postgres") {
+    Write-Host " PostgreSQL Database       : localhost:5432/$($env:POSTGRES_DB)"
+}
 if ($WithDocker) {
     Write-Host " Kafka UI                  : http://localhost:8090/"
     Write-Host " RabbitMQ Management       : http://localhost:15672/ (guest / guest)"

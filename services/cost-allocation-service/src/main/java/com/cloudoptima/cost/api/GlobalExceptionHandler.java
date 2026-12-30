@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 /**
  * Translates domain and validation exceptions into structured HTTP error responses.
  */
-@RestControllerAdvice
+@RestControllerAdvice(name = "costApiGlobalExceptionHandler")
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(ResourceNotFoundException.class)

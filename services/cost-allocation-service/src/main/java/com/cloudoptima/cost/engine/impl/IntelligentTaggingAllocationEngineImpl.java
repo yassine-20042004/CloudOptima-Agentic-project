@@ -76,7 +76,7 @@ public class IntelligentTaggingAllocationEngineImpl implements AllocationEngine 
                 .taggingConfidence(confidence)
                 .untaggedFallback(untaggedFallback)
                 .billingPeriod(YearMonth.now().toString())
-                .allocatedAt(Instant.now())
+                .allocatedAt(event.getCollectedAt() != null ? event.getCollectedAt() : Instant.now())
                 .build();
     }
 
